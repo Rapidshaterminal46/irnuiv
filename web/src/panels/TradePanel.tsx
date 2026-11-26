@@ -1,0 +1,817 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+/**
+ * The order ticket for the panel's market, on the account chosen in its
+ * toolbar — any of this browser's accounts, on Hyperliquid or Lighter, testnet
+ * for now. Binance's BTC chart trades the account's BTC. Market, limit and stop
+ * orders, sized in dollars or coins or by a share of what the account can buy,
+ * with reduce-only, post-only, and a take profit and stop that go live once
+ * the entry fills.
+ *
+ * With no account yet, or from the toolbar's Accounts, it shows the accounts:
+ * adding one, naming, removing, and how their keys are kept.
+ */
+import { chartPrefs, setChartPrefs, setOverlay, setSettingsSection } from '../app/ui';
+import { session } from '../lib/owner';
+import { useDismiss } from '../lib/dismiss';
+import { EXCHANGES, ExchangeLogo } from '../lib/exchanges';
+import { VenueLogo } from '../trade/venue-logo';
+import { Icon } from '../lib/icons';
+import { setDraft, type DraftLine } from '../trade/chart-live';
+import { pickPrice, pricePick, setPricePick } from '../app/ui';
+import { createEffect, createMemo, createSignal, For, lazy, on, onCleanup, onMount, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
+import { catalog } from '../lib/api';
+import { isTestnetMarket, symbolOf } from '../lib/markets';
+import { readJson, writePref } from '../lib/prefs';
+import { toast } from '../lib/toasts';
+import { AccountsView } from '../trade/AccountsView';
+import { ALGO_KINDS, AlgoForm, type AlgoKind } from '../trade/AlgoForm';
+import { Basket, Hedge } from '../trade/Basket';
+import { Scaler } from '../trade/Scaler';
+import { ConditionsEditor, useConditions } from '../trade/Conditions';
+import { askAddAccount, coinOfMarket, follow, leverage, order, placeOf, runAlgo, start, trade, unlock } from '../trade/client';
+import { coins, pct, price, short, usd } from '../trade/format';
+import { fillEstimate } from '../trade/fill-estimate';
+import { countdown, fundingRate, nextFunding } from '../trade/funding-now';
+import { Slider } from '../trade/Slider';
+import { orderLiq } from '../trade/liq';
+import { netName, PAPER_ID, VENUE_INFO, VENUE_LIST, VENUE_NAME, type AccountRef, type Network, type Venue, type AlgoSpec, type Kind, type OrderRequest } from '../trade/protocol';
+import type { GuideKind } from '../trade/OrderGuide';
+import '../trade/trade.css';
+import { activate, addPanel, newPanel, tabsOf, type Panel, type TradePanelState } from '../workspace/model';
+import { doc, focusPanel, marketOf, setPanelMarket, update } from '../workspace/store';
+import { MarketButton } from './common';
+import { tl, tlf, tlx } from '../lib/i18n';
+
+/** The account a panel trades with, kept in this browser as the accounts are. */
+/** The ticket's "Only when…": off until the conditions wait on the server, not in an open tab. */
+const ONLY_WHEN = false;
+
+/** Training's panels: they trade its account and no other. */
+export const isTrainingPanel = (panelId: string): boolean => panelId.startsWith('training-');
+
+export function useAccount(panelId: string, onlyTrading = false) {
+  const key = `tradePanel:${panelId}`;
+  const fixed = isTrainingPanel(panelId) ? PAPER_ID : null;
+  // A workspace panel never trades training's account, even one that picked it before training kept to itself.
+  const stored = String((readJson(key) as { account?: string } | null)?.account ?? '');
+  const [chosen, setChosen] = createSignal<string>(fixed ?? (stored === PAPER_ID ? '' : stored));
+  const pick = (id: string) => fixed || (setChosen(id), writePref(key, JSON.stringify({ account: id })));
+  const account = createMemo<AccountRef | undefined>(() => {
+    const list = trade.accounts();
+    if (fixed) return list.find((a) => a.id === fixed);
+    const real = list.filter((a) => a.venue !== 'paper');
+    return real.find((a) => a.id === chosen()) ?? real.find((a) => a.mode === 'trade') ?? (onlyTrading ? undefined : real[0]);
+  });
+  return { account, pick, chosen };
+}
+
+export default function TradePanel(props: { panel: TradePanelState }) {
+  onMount(start);
+  const market = () => marketOf(props.panel);
+  const { account, pick } = useAccount(props.panel.id);
+  // Training picks its coin on its chart, and has its one account.
+  const training = isTrainingPanel(props.panel.id);
+  return (
+    <div class="panelcol tradepanel">
+      <Show when={!training}>
+        <div class="toolbar">
+          {/* The account's own exchange: its search lists the markets it can trade. */}
+          <MarketButton panelId={props.panel.id} market={market()} exchange={account()?.venue} />
+          <span class="spacer" />
+          <Show when={trade.accounts().length}>
+            <AccountSwitcher value={account()} onPick={pick} />
+          </Show>
+        </div>
+      </Show>
+      <Show when={trade.ready()} fallback={<p class="empty">{tl('Opening the accounts…')}</p>}>
+        <Show
+          when={account()}
+          fallback={
+            <div class="om-start">
+              <p>{session() || import.meta.env.DEV ? tl('No trading account in this browser yet.') : tl('Sign in with Telegram to add a trading account.')}</p>
+              <button class="dbtn primary" onClick={() => manageAccounts(!(session() || import.meta.env.DEV), true)}>
+                {session() || import.meta.env.DEV ? tl('Add an account') : tl('Sign in')}
+              </button>
+              {/* While there is nothing to trade with, what each order type does, one after another. */}
+              <GuideCarousel />
+            </div>
+          }
+        >
+          {(a) => <Ticket panel={props.panel} account={a()} market={market()} />}
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+/** Settings, open on the trading accounts — or on the account, to sign in first. */
+const manageAccounts = (signIn = false, add = false) => {
+  if (add && !signIn) askAddAccount(true);
+  setSettingsSection(signIn ? 'account' : 'trading');
+  setOverlay({ kind: 'settings' });
+};
+
+/** The account a ticket trades with: its exchange's mark and its name, and a list of them all by exchange.
+ *  `all`: "All accounts" first in the list, and the button says so while none is picked (Positions). */
+function AccountSwitcher(props: { value: AccountRef | undefined; onPick(id: string): void; all?: boolean; tip?: string }) {
+  // Where the menu opens: under the button, its right edge on the button's. Out of the panel (a portal), as
+  // the toolbar clips what goes below it and the menu was cut away.
+  const [open, setOpen] = createSignal<{ top: number; right: number } | null>(null);
+  useDismiss(open, () => setOpen(null));
+  const toggle = (b: HTMLElement) => {
+    const r = b.getBoundingClientRect();
+    setOpen(open() ? null : { top: r.bottom + 4, right: Math.max(4, innerWidth - r.right) });
+  };
+  // Training's account is training's alone: never offered in the workspace.
+  const venues = () => VENUE_LIST.filter((v) => v !== 'paper' && trade.accounts().some((a) => a.venue === v));
+  return (
+    <span class="om-switch">
+      <button class="om-switch-btn" aria-haspopup="listbox" aria-expanded={!!open()} data-tip={props.tip ?? 'Which account this ticket trades with'} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => toggle(e.currentTarget)}>
+        <Show when={props.value} fallback={<span class="om-switch-name">{tl('All accounts')}</span>}>
+          {(a) => (
+            <>
+              <VenueLogo venue={a().venue} size={15} />
+              <span class="om-switch-name">{a().label}</span>
+              <Show when={a().network === 'testnet'}>
+                <span class="om-testnet">{netName(a().venue, a().network)}</span>
+              </Show>
+            </>
+          )}
+        </Show>
+        <Icon name="chevron" size={10} />
+      </button>
+      <Show when={open()}>
+        {(at) => (
+          <Portal>
+            <div class="menu om-switch-menu" role="listbox" style={{ position: 'fixed', top: `${at().top}px`, right: `${at().right}px`, 'max-height': `${innerHeight - at().top - 8}px`, 'overflow-y': 'auto' }} onPointerDown={(e) => e.stopPropagation()}>
+              <Show when={props.all}>
+                <button role="option" aria-selected={!props.value} classList={{ cur: !props.value }} onClick={() => (props.onPick(''), setOpen(null))}>
+                  {tl('All accounts')}
+                </button>
+              </Show>
+              <For each={venues()}>
+                {(v) => (
+                  <div class="om-switch-group">
+                    <div class="cap">
+                      <VenueLogo venue={v} size={12} />
+                      {VENUE_NAME[v]}
+                    </div>
+                    <For each={trade.accounts().filter((a) => a.venue === v)}>
+                      {(a) => (
+                        <button role="option" aria-selected={props.value?.id === a.id} classList={{ cur: props.value?.id === a.id }} onClick={() => (props.onPick(a.id), setOpen(null))}>
+                          <span class="grow">{a.label}</span>
+                          <span class="dim num">{trade.states()[a.id] ? usd(trade.states()[a.id]!.value) : a.mode === 'watch' ? tl('watch') : ''}</span>
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+              <hr />
+              <button onClick={() => (setOpen(null), manageAccounts(!(session() || import.meta.env.DEV), true))}>+ {tl('Add account')}</button>
+              <button onClick={() => (setOpen(null), manageAccounts())}>{tl('Manage accounts…')}</button>
+            </div>
+          </Portal>
+        )}
+      </Show>
+    </span>
+  );
+}
+
+/** An account picked for a panel (Positions), or all of them: the Trade panel's switcher, "All accounts" first. */
+export function AccountPicker(props: { value: string; onPick: (id: string) => void; all?: boolean }) {
+  return <AccountSwitcher all={props.all} tip="Which account's positions and orders show" value={trade.accounts().find((a) => a.id === props.value)} onPick={props.onPick} />;
+}
+
+/** Where the account stands: its exchange, the line to it, and whether it only watches. In the quote's row
+ * (`inline`) the exchange, network and wallet are left to the panel's title and account picker. An API key's
+ * id is never shown. */
+function AccountLine(props: { account: AccountRef; inline?: boolean }) {
+  const a = () => props.account;
+  const link = () => trade.links()[placeOf(a())] ?? 'closed';
+  return (
+    <div class="om-acctline" classList={{ inline: props.inline }}>
+      <span class={`om-dot ${link()}`} data-tip={tlf('The line to {0}: {1}', VENUE_NAME[a().venue], tl(link()))} />
+      <Show when={!props.inline}>
+        <span>{VENUE_NAME[a().venue]}</span>
+      </Show>
+      <Show when={(!props.inline || a().venue === 'paper') && a().network === 'testnet'}>
+        <span class="om-testnet">{netName(a().venue, a().network)}</span>
+      </Show>
+      <Show when={link() === 'open' && trade.rtts()[placeOf(a())]}>
+        {(ms) => (
+          <span class="om-ping num" classList={{ slow: ms() >= 150, bad: ms() >= 400 }} data-tip={tlf('A ping to {0} and back, every 5 seconds: an order takes about this plus the signing', VENUE_NAME[a().venue])}>
+            {ms()} ms
+          </span>
+        )}
+      </Show>
+      <Show when={!props.inline && a().venue !== 'paper' && VENUE_INFO[a().venue].connect === 'wallet'}>
+        <span class="num dim">{short(a().owner)}</span>
+      </Show>
+      <Show when={a().mode === 'watch'}>
+        <span class="badge">{tl('watch')}</span>
+      </Show>
+    </div>
+  );
+}
+
+export function Unlock() {
+  const [pass, setPass] = createSignal('');
+  const [error, setError] = createSignal('');
+  const go = async () => {
+    const no = await unlock(pass());
+    setPass('');
+    setError(no ?? '');
+  };
+  return (
+    <div class="om-unlock">
+      <span>{tl('The keys are locked.')}</span>
+      <input class="om-input" type="password" placeholder={tl('Passphrase')} value={pass()} onInput={(e) => setPass(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void go()} />
+      <button class="dbtn" onClick={() => void go()}>
+        {tl('Unlock')}
+      </button>
+      <Show when={error()}>
+        <span class="warn">{error()}</span>
+      </Show>
+    </div>
+  );
+}
+
+type Unit = 'usd' | 'coin';
+
+const OrderGuide = lazy(() => import('../trade/OrderGuide'));
+const GuideCarousel = lazy(() => import('../trade/OrderGuide').then((m) => ({ default: m.GuideCarousel })));
+
+/** A kind tab's corner "?", seen on hover: opens the guide at that kind without picking it. */
+const GuideCorner = (props: { kind: GuideKind; open: (k: GuideKind) => void }) => (
+  <span class="om-q" data-tip="What is this order type?" onClick={(e) => (e.stopPropagation(), props.open(props.kind))}>
+    ?
+  </span>
+);
+
+function Ticket(props: { panel: TradePanelState; account: AccountRef; market: string }) {
+  const a = () => props.account;
+  const place = () => placeOf(a());
+  const known = () => trade.markets()[place()];
+  const coin = createMemo(() => coinOfMarket(props.market, known()));
+  const owner = `trade:${props.panel.id}`;
+  // A market order's book too, for what it would fill at.
+  createEffect(() => follow(owner, coin() ? { place: place(), coins: [coin()!], tickets: [{ account: a().id, coin: coin()! }], ladders: marketing() ? [coin()!] : [] } : null));
+  // The account's DOM, opened from here as a tab of its own, follows the ticket's coin on the account's exchange.
+  createEffect(
+    on(coin, (c) => {
+      const held = domOf(a().id);
+      if (c && held) void venueMarket(a(), c).then((m) => m && marketOf(held) !== m && setPanelMarket(held.id, m));
+    }, { defer: true }),
+  );
+  const openDom = async () => {
+    const c = coin();
+    if (!c) return;
+    const m = await venueMarket(a(), c);
+    if (!m) return toast({ tone: 'warn', title: 'No DOM for it', body: tlf('tradoor has no {0} {1} market to draw', VENUE_NAME[a().venue], c) });
+    const held = domOf(a().id);
+    if (held) {
+      setPanelMarket(held.id, m);
+      update((d) => {
+        const tabs = tabsOf(d.root, held.id);
+        if (tabs) activate(d, tabs.id, held.id);
+      });
+      return focusPanel(held.id);
+    }
+    // Not linked: it stays on the account's exchange whatever the chart beside it shows.
+    const panel = newPanel('dom', { link: null, market: m });
+    writePref(`domAccount:${panel.id}`, JSON.stringify({ account: a().id, testnet: a().network === 'testnet' }));
+    update((d) => addPanel(d, panel, tabsOf(d.root, props.panel.id)?.id ?? null, 'center'));
+    focusPanel(panel.id);
+  };
+  onCleanup(() => follow(owner, null));
+
+  // The ticket's kind — a plain order's, an algorithm's, or the basket — kept in this browser, not in the
+  // workspace: what loads first carries none of the order system.
+  const algoKey = `tradeKind:${props.panel.id}`;
+  const stored = readJson(algoKey);
+  // The Scale tab is the Scaler; the scale algorithm stays for commands. A ticket left on it opens the Scaler.
+  const [algo, setAlgo] = createSignal<AlgoKind | null>((ALGO_KINDS.find((k) => k.id === stored && k.id !== 'scale')?.id as AlgoKind) ?? null);
+  const [kind, setPlain] = createSignal<PlainKind>(PLAIN.includes(stored as PlainKind) ? (stored as PlainKind) : 'limit');
+  const [basket, setBasket] = createSignal(stored === 'basket');
+  const [guide, setGuide] = createSignal<GuideKind | null>(null);
+  const [scaler, setScaler] = createSignal(stored === 'scaler' || stored === 'scale');
+  const [hedge, setHedge] = createSignal(false);
+  const setKind = (k: PlainKind) => (setAlgo(null), setBasket(false), setScaler(false), setPlain(k), writePref(algoKey, JSON.stringify(k)));
+  const pickAlgo = (k: AlgoKind) => (setAlgo(k), setBasket(false), setScaler(false), writePref(algoKey, JSON.stringify(k)));
+  const pickBasket = () => (setAlgo(null), setBasket(true), setScaler(false), writePref(algoKey, JSON.stringify('basket')));
+  const pickScaler = () => (setAlgo(null), setBasket(false), setScaler(true), writePref(algoKey, JSON.stringify('scaler')));
+  const info = () => (coin() ? known()?.get(coin()!) : undefined);
+  /** A price clicked on the chart, to the decimals the coin takes. */
+  const picked = (set: (v: string) => void) => pickPrice((p) => set(String(Number(p.toFixed(info()?.pxDecimals ?? 4)))));
+  const dec = () => info()?.szDecimals ?? 4;
+  const book = () => (coin() ? trade.books()[place()]?.[coin()!] : undefined);
+  const mid = () => {
+    const b = book();
+    return b && b.bid > 0 && b.ask > 0 ? (b.bid + b.ask) / 2 : 0;
+  };
+  const state = () => trade.states()[a().id];
+  const data = () => (coin() ? state()?.assetData[coin()!] : undefined);
+  const position = () => state()?.positions.find((p) => p.coin === coin() && p.size !== 0);
+
+  const [unit, setUnit] = createSignal<Unit>('usd');
+  const [amount, setAmount] = createSignal('');
+  const [limitPx, setLimitPx] = createSignal('');
+  const [trigger, setTrigger] = createSignal('');
+  const [stopLimit, setStopLimit] = createSignal(false);
+  const [reduce, setReduce] = createSignal(false);
+  const [post, setPost] = createSignal(false);
+  const [ioc, setIoc] = createSignal(false);
+  const [exitsOn, setExitsOn] = createSignal(false);
+  const [tp, setTp] = createSignal('');
+  const [sl, setSl] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [last, setLast] = createSignal<{ ok: boolean; text: string } | null>(null);
+  const [levOpen, setLevOpen] = createSignal(false);
+  const [levValue, setLevValue] = createSignal(10);
+  const [levCross, setLevCross] = createSignal(true);
+  const when = useConditions(() => coin() ?? '');
+  /** An order or an algorithm held until the ticket's conditions are met, when it has any. */
+  const held = (base: { coin: string; buy: boolean; size: number; reduceOnly: boolean }, then: Extract<AlgoSpec, { kind: 'when' }>['then']): AlgoSpec | string | null => {
+    const w = when.value();
+    if (w === null) return null;
+    if (typeof w === 'string') return w;
+    return { kind: 'when', account: a().id, ...base, conditions: w.conditions, join: w.join, then };
+  };
+
+  /** The price the size is worked out at: the limit's, the stop's, or the middle of the book. */
+  const refPrice = () => {
+    if (kind() === 'limit' && Number(limitPx()) > 0) return Number(limitPx());
+    if (kind() === 'stop' && Number(trigger()) > 0) return stopLimit() && Number(limitPx()) > 0 ? Number(limitPx()) : Number(trigger());
+    return mid();
+  };
+  const size = () => {
+    const n = Number(amount());
+    if (!(n > 0)) return 0;
+    return unit() === 'coin' ? n : refPrice() > 0 ? n / refPrice() : 0;
+  };
+  const worth = () => size() * refPrice();
+  /** The size as sent: down to the coin's decimals, as every venue rounds it. */
+  const sent = () => Math.floor(size() * 10 ** dec() + 1e-9) / 10 ** dec();
+  const marketing = () => kind() === 'market' && !algo() && !basket() && !scaler();
+  /** What a market order of this size would fill at, each way, from the book's top levels. */
+  const estimate = createMemo(() => {
+    const c = coin();
+    const d = c ? trade.depths()[place()]?.[c] : undefined;
+    if (!marketing() || !d || !(size() > 0)) return null;
+    const g = trade.guards().slippage;
+    const buy = fillEstimate(d.asks, size(), true, g);
+    const sell = fillEstimate(d.bids, size(), false, g);
+    return buy || sell ? { buy, sell, guard: g } : null;
+  });
+
+  /** A share of the margin available, as exchanges count it: 10% of $9,860 at 50× is an order
+   *  worth $49,300 that takes $986 of margin; never more than the most a buy can be. */
+  /** The most an order could be worth: the margin available times the leverage, or less where the exchange caps it. */
+  const topWorth = () => {
+    const px = refPrice();
+    return px > 0 ? Math.min((state()?.withdrawable ?? 0) * (data()?.leverage || 1), data()?.maxBuy ? data()!.maxBuy * px : Infinity) : 0;
+  };
+  /** The size as a share of that: the slider's place. The slider sets it on the same scale, so the two agree. */
+  const shareNow = () => (topWorth() > 0 ? Math.min(1, worth() / topWorth()) : 0);
+  /** Where the order would be liquidated, bought or sold: a price, "none" where its margin covers a fall to 0, or a dash. */
+  const liqText = (long: boolean) => {
+    const lev = data()?.leverage ?? 0;
+    if (!(size() > 0) || !(lev > 0)) return '—';
+    const at = orderLiq({ entry: refPrice(), size: size(), long, leverage: lev, maxLeverage: info()?.maxLeverage ?? 0, cross: data()?.cross ?? true, free: state()?.withdrawable ?? 0 });
+    return at === null ? (long && (info()?.maxLeverage ?? 0) > 0 ? tl('none') : '—') : price(at);
+  };
+  /** The other unit, the same order: 100 USD becomes its coins at the price, and back, rather than nothing. */
+  const switchUnit = (to: Unit) => {
+    const n = Number(amount());
+    const px = refPrice();
+    setUnit(to);
+    if (!(n > 0) || !(px > 0)) return setAmount('');
+    setAmount(to === 'coin' ? String(Math.floor((n / px) * 10 ** dec() + 1e-9) / 10 ** dec()) : String(Math.round(n * px * 100) / 100));
+  };
+  const share = (f: number) => {
+    const px = refPrice();
+    const top = topWorth();
+    if (!(top > 0) || !(px > 0)) return;
+    const worth = top * f;
+    setAmount(unit() === 'coin' ? String(Number((worth / px).toFixed(dec()))) : String(Math.floor(worth * 100) / 100));
+  };
+
+  // A limit's price is set once, when the tab or the coin changes, to the middle of the book, and then
+  // left alone: a limit waits at its price, it does not follow the book (the Mid button sets it again).
+  let filledFor = '';
+  createEffect(() => {
+    const at = `${kind()}|${coin() ?? ''}`;
+    if (at === filledFor || (kind() !== 'limit' && !(kind() === 'stop' && stopLimit()))) return;
+    const m = mid();
+    if (!(m > 0)) return;
+    filledFor = at;
+    setLimitPx(String(Number(m.toPrecision(6))));
+  });
+
+  // What the ticket would place, previewed on the coin's chart while it is filled in: its entry,
+  // and its take profit and stop with what each makes or loses. A line dragged moves its field.
+  const fixPx = (p: number) => String(Number(p.toFixed(info()?.pxDecimals ?? 4)));
+  createEffect(() => {
+    const c = coin();
+    const lines: DraftLine[] = [];
+    if (c && !algo() && !basket() && !scaler()) {
+      const k = kind();
+      const entry = k === 'limit' || (k === 'stop' && stopLimit()) ? Number(limitPx()) : k === 'stop' ? Number(trigger()) : mid();
+      const sz = size();
+      const what = sz > 0 ? ` ${coins(sz, dec())}` : '';
+      if (k === 'limit' && entry > 0) lines.push({ price: entry, label: `Limit${what}`, tone: 'entry', field: 'limit' });
+      if (k === 'stop' && Number(trigger()) > 0) lines.push({ price: Number(trigger()), label: `Stop${what}`, tone: 'entry', field: 'trigger' });
+      if (k === 'stop' && stopLimit() && Number(limitPx()) > 0) lines.push({ price: Number(limitPx()), label: 'Limit once triggered', tone: 'entry', field: 'limit' });
+      // A market order: where a long and a short would fill, walked down the book for this size, and how
+      // far that is from the middle. A buy takes the asks above it, a sell the bids below: that, and the
+      // levels a large order eats through, is why a market order fills off the price on the chart.
+      if (k === 'market' && chartPrefs().marketLines) {
+        const e = estimate();
+        const m = mid();
+        const off = (px: number) => (m > 0 ? ` · ${px >= m ? '+' : '−'}${((Math.abs(px - m) / m) * 100).toFixed(3)}%` : '');
+        const part = (f: { filled: number }) => (f.filled < 1 ? ` · ${Math.round(f.filled * 100)}% fills` : '');
+        const b = book();
+        if (e?.buy) lines.push({ price: e.buy.avg, label: `▲ Market${what}${off(e.buy.avg)}${part(e.buy)}`, tone: 'buy' });
+        else if (b?.ask) lines.push({ price: b.ask, label: `▲ Market at ask${off(b.ask)}`, tone: 'buy' });
+        if (e?.sell) lines.push({ price: e.sell.avg, label: `▼ Market${what}${off(e.sell.avg)}${part(e.sell)}`, tone: 'sell' });
+        else if (b?.bid) lines.push({ price: b.bid, label: `▼ Market at bid${off(b.bid)}`, tone: 'sell' });
+      }
+      // What it makes at the take profit, what it loses at the stop: the size, either way from the entry.
+      const at = (px: number, sign: string) => (sz > 0 && entry > 0 ? ` ${sign}${usd(Math.abs(px - entry) * sz)} (${sign}${((Math.abs(px - entry) / entry) * 100).toFixed(2)}%)` : '');
+      if (exitsOn() && !reduce() && Number(tp()) > 0) lines.push({ price: Number(tp()), label: `TP${at(Number(tp()), '+')}`, tone: 'tp', field: 'tp' });
+      if (exitsOn() && !reduce() && Number(sl()) > 0) lines.push({ price: Number(sl()), label: `SL${at(Number(sl()), '−')}`, tone: 'sl', field: 'sl' });
+    }
+    setDraft(`ticket:${props.panel.id}`, c ? { account: a(), coin: c, lines, move: (f, p) => ({ limit: setLimitPx, trigger: setTrigger, tp: setTp, sl: setSl } as Record<string, (v: string) => void>)[f]?.(fixPx(p)) } : null);
+  });
+  onCleanup(() => setDraft(`ticket:${props.panel.id}`, null));
+
+  // On the Limit and Stop tabs a click on a chart sets the price (a drag still pans): no field to
+  // focus first. A TP or SL field focused takes the next click instead, then this comes back.
+  const chartPick = { set: (p: number) => (kind() === 'stop' ? setTrigger : setLimitPx)(fixPx(p)), clear: () => {
+      const [value, set] = kind() === 'stop' ? [trigger(), setTrigger] : [limitPx(), setLimitPx];
+      if (!value) return false;
+      set('');
+      return true;
+    },
+    sticky: true,
+  };
+  createEffect(() => {
+    const wants = !!coin() && !algo() && !basket() && !scaler() && (kind() === 'limit' || kind() === 'stop');
+    const now = pricePick();
+    if (wants && !now) setPricePick(chartPick);
+    else if (!wants && now === chartPick) setPricePick(null);
+  });
+  onCleanup(() => pricePick() === chartPick && setPricePick(null));
+
+  const send = async (buy: boolean) => {
+    const c = coin();
+    const sz = size();
+    if (!c) return;
+    if (!(sz > 0)) return setLast({ ok: false, text: 'Enter a size' });
+    const k: Kind = kind() === 'stop' ? (stopLimit() ? 'stopLimit' : 'stop') : kind();
+    const req: Omit<OrderRequest, 'guards'> = {
+      coin: c,
+      buy,
+      size: sz,
+      kind: k,
+      ...(k === 'limit' || k === 'stopLimit' ? { price: Number(limitPx()) } : {}),
+      ...(k === 'stop' || k === 'stopLimit' ? { trigger: Number(trigger()) } : {}),
+      tif: k === 'limit' ? (post() ? 'Alo' : ioc() ? 'Ioc' : 'Gtc') : undefined,
+      reduceOnly: reduce(),
+      ...(exitsOn() && !reduce() && Number(tp()) > 0 ? { tp: Number(tp()) } : {}),
+      ...(exitsOn() && !reduce() && Number(sl()) > 0 ? { sl: Number(sl()) } : {}),
+    };
+    const wrapped = held({ coin: c, buy, size: sz, reduceOnly: reduce() }, { kind: 'order', req });
+    if (typeof wrapped === 'string') return setLast({ ok: false, text: wrapped });
+    setBusy(true);
+    const no = wrapped ? await runAlgo(wrapped) : await order(a().id, req);
+    if (wrapped && !no) {
+      setBusy(false);
+      return setLast({ ok: true, text: 'Held: it goes out once its conditions are met (Positions → Algos)' });
+    }
+    setBusy(false);
+    const done = trade.activity().find((x) => x.account === a().id);
+    setLast(no ? { ok: false, text: no } : { ok: true, text: done ? `${done.what}${done.detail ? ` · ${done.detail}` : ''} · ${done.ms} ms` : 'Sent' });
+    if (no) toast({ title: 'Order refused', body: no, tone: 'warn' });
+  };
+
+  const watching = () => a().mode !== 'trade';
+  /** The most leverage this coin takes: the leverage slider's far end. */
+  const levTop = () => Math.max(2, info()?.maxLeverage ?? 20);
+  const locked = () => !watching() && trade.vault().locked;
+
+  return (
+    <div class="om-ticket">
+      <div class="om-form">
+      <Show when={!coin()}>
+        <AccountLine account={a()} />
+      </Show>
+      <Show when={locked()}>
+        <Unlock />
+      </Show>
+      <Show when={coin()} fallback={<p class="empty">{known() ? tlf('{0} has no {1} perpetual to trade.', VENUE_NAME[a().venue], symbolOf(props.market)) : trade.down()[placeOf(a())] ? tlf('{0} is not answering ({1}). Trying again every 15 seconds…', `${VENUE_NAME[a().venue]}${a().network === 'testnet' ? ' testnet' : ''}`, trade.down()[placeOf(a())]) : tlf("Reading {0}'s markets…", VENUE_NAME[a().venue])}</p>}>
+        <div class="om-quote">
+          <AccountLine account={a()} inline />
+          <span class="om-coin">{coin()}-PERP</span>
+          <span class="num bull" data-tip="Best bid">
+            {price(book()?.bid)}
+          </span>
+          <span class="num bear" data-tip="Best ask">
+            {price(book()?.ask)}
+          </span>
+          <span class="spacer" />
+          <Show when={!isTrainingPanel(props.panel.id)}>
+            <button class="tb" data-tip={tlf(a().network === 'testnet' ? "A DOM of {0}'s own testnet book for this coin, in a tab of its own: click a bid to buy, an ask to sell" : "A DOM of {0}'s own book for this coin, in a tab of its own: click a bid to buy, an ask to sell", VENUE_NAME[a().venue])} onClick={() => void openDom()}>
+              DOM
+            </button>
+          </Show>
+          <button class="tb" disabled={watching()} data-tip="Leverage for this coin, and cross or isolated margin" onClick={() => (setLevValue(data()?.leverage || 10), setLevCross(data()?.cross ?? true), setLevOpen(!levOpen()))}>
+            {data()?.leverage ? `${tl(data()!.cross ? 'Cross' : 'Isolated')} ${data()!.leverage}×` : tl('Leverage')}
+          </button>
+        </div>
+        <Funding venue={a().venue} network={a().network} coin={coin()!} />
+        <Show when={levOpen()}>
+          <div class="om-lev">
+            <Slider
+              value={(levValue() - 1) / (levTop() - 1)}
+              set={(f) => setLevValue(Math.round(1 + f * (levTop() - 1)))}
+              step={(dir, big) => setLevValue(Math.min(levTop(), Math.max(1, levValue() + dir * (big ? 5 : 1))))}
+              text={`${levValue()}×`}
+              marks
+              always
+              tip="Leverage: drag, click, or the mouse wheel, 1× a notch (Shift 5×)"
+            />
+            <select value={levCross() ? 'cross' : 'isolated'} onChange={(e) => setLevCross(e.currentTarget.value === 'cross')}>
+              <option value="cross">{tl('Cross')}</option>
+              <option value="isolated">{tl('Isolated')}</option>
+            </select>
+            <button
+              class="dbtn"
+              disabled={busy()}
+              onClick={async () => {
+                setBusy(true);
+                const no = await leverage(a().id, coin()!, levValue(), levCross());
+                setBusy(false);
+                setLast(no ? { ok: false, text: no } : { ok: true, text: `${levCross() ? 'Cross' : 'Isolated'} ${levValue()}×` });
+                if (!no) setLevOpen(false);
+              }}
+            >
+              {tlx('button', 'Set')}
+            </button>
+          </div>
+        </Show>
+        <div class="om-seg om-kinds" role="tablist" aria-label={tl('Order kind')}>
+          <For each={['market', 'limit', 'stop'] as const}>
+            {(k) => (
+              <button role="tab" aria-selected={!algo() && !basket() && !scaler() && kind() === k} classList={{ on: !algo() && !basket() && !scaler() && kind() === k }} onClick={() => setKind(k)}>
+                {k === 'market' ? tl('Market') : k === 'limit' ? tl('Limit') : tlx('order', 'Stop')}
+                <GuideCorner kind={k} open={setGuide} />
+              </button>
+            )}
+          </For>
+          <For each={ALGO_KINDS}>
+            {(k) =>
+              k.id === 'scale' ? (
+                <button role="tab" aria-selected={scaler()} classList={{ on: scaler(), algo: true }} data-tip="Ladders of limit orders by mouse: click the chart for each order, Scaled fills in a ladder, every field turns with the wheel; each order with its stop, the risk worked out" onClick={pickScaler}>
+                  {tl('Scale')}
+                  <GuideCorner kind="scale" open={setGuide} />
+                </button>
+              ) : (
+                <button role="tab" aria-selected={algo() === k.id} classList={{ on: algo() === k.id, algo: true }} data-tip={k.tip} onClick={() => pickAlgo(k.id)}>
+                  {tl(k.label)}
+                  <GuideCorner kind={k.id} open={setGuide} />
+                </button>
+              )
+            }
+          </For>
+          <button role="tab" aria-selected={basket()} classList={{ on: basket(), algo: true }} data-tip="Several coins at once, long and short, each with its share of one size" onClick={pickBasket}>
+            {tl('Basket')}
+            <GuideCorner kind="basket" open={setGuide} />
+          </button>
+        </div>
+        <Show when={guide()}>
+          {(k) => (
+            <Portal>
+              <OrderGuide kind={k()} onClose={() => setGuide(null)} />
+            </Portal>
+          )}
+        </Show>
+        <Show when={!basket() && !scaler()} fallback={scaler() ? <Scaler account={a()} coin={coin()!} info={info()} book={book} watching={watching()} locked={locked()} /> : <Basket account={a()} coin={coin()!} />}>
+        <Show when={!algo() && kind() === 'stop'}>
+          <label class="om-field">
+            <span>{tlx('order', 'Trigger')}</span>
+            <input class="om-input num" inputmode="decimal" placeholder={price(mid())} value={trigger()} onInput={(e) => setTrigger(e.currentTarget.value)} {...picked(setTrigger)} data-tip="Type it, or click the chart for a price" />
+          </label>
+          <label class="om-check">
+            <input type="checkbox" checked={stopLimit()} onChange={(e) => setStopLimit(e.currentTarget.checked)} /> {tl('A limit once triggered')}
+          </label>
+        </Show>
+        <Show when={!algo() && (kind() === 'limit' || (kind() === 'stop' && stopLimit()))}>
+          <label class="om-field">
+            <span>{tl('Price')}</span>
+            <input class="om-input num" inputmode="decimal" placeholder={tl('Price')} value={limitPx()} onInput={(e) => setLimitPx(e.currentTarget.value)} {...picked(setLimitPx)} data-tip="Type it, or click the chart for a price" />
+            <button class="tb" data-tip="The middle of the book" onClick={() => mid() > 0 && setLimitPx(String(Number(mid().toPrecision(6))))}>
+              {tl('Mid')}
+            </button>
+          </label>
+        </Show>
+        <label class="om-field">
+          <span>{unit() === 'usd' ? tl('Order value') : tl('Qty')}</span>
+          <input class="om-input num" inputmode="decimal" placeholder="0" value={amount()} onInput={(e) => setAmount(e.currentTarget.value)} />
+          <select value={unit()} onChange={(e) => switchUnit(e.currentTarget.value as Unit)}>
+            <option value="usd">USD</option>
+            <option value="coin">{coin()}</option>
+          </select>
+        </label>
+        {/* Half the slider, half what the size comes to: always there, so nothing moves in as the size is set. */}
+        <div class="om-sizing">
+          <Slider value={shareNow()} set={share} disabled={!(state()?.withdrawable ?? 0)} marks always tip="Of the margin available, times the leverage: drag, click, or the mouse wheel (Shift 5%)" />
+          <dl class="om-sized num">
+            <dt>{tl('Qty')}</dt>
+            <dd>{size() > 0 ? `${coins(sent(), dec())} ${coin()}` : '—'}</dd>
+            <dt>{tl('Value')}</dt>
+            <dd>{size() > 0 ? usd(sent() * refPrice()) : '—'}</dd>
+            <dt data-tip="What the order holds of your account: its value over the leverage">{tl('Margin')}</dt>
+            <dd>{size() > 0 && (data()?.leverage ?? 0) > 0 ? usd((sent() * refPrice()) / data()!.leverage) : '—'}</dd>
+            <dt data-tip="Where this order would be liquidated, opened alone at its price, with the margin mode and leverage set here. Your other positions on the account move it, so it is an estimate">
+              {tl('Est. liq. long')}
+            </dt>
+            <dd class="om-liq">{liqText(true)}</dd>
+            <dt data-tip="Where this order would be liquidated, opened alone at its price, with the margin mode and leverage set here. Your other positions on the account move it, so it is an estimate">
+              {tl('Est. liq. short')}
+            </dt>
+            <dd class="om-liq">{liqText(false)}</dd>
+          </dl>
+        </div>
+        <Show when={estimate()}>
+          {(e) => (
+            <div class="om-est num" data-tip={tlf(a().network === 'testnet' ? "Walked down {0}'s testnet book, level by level, for this size. Past your {1} slippage guard the rest is cancelled." : "Walked down {0}'s book, level by level, for this size. Past your {1} slippage guard the rest is cancelled.", VENUE_NAME[a().venue], pct(e().guard, false))}>
+              <span class="om-est-k">{tl('Est. fill')}</span>
+              <For each={[['Buy', e().buy], ['Sell', e().sell]] as const}>
+                {([side, f]) => (
+                  <span class="om-est-side" classList={{ warn: !!f && (f.capped || f.filled < 1 || f.slip > 0.0025) }}>
+                    <span class={side === 'Buy' ? 'bull' : 'bear'}>{tl(side)}</span> {f ? price(f.avg) : '—'}
+                    <Show when={f}>
+                      {(x) => (
+                        <span class="dim">
+                          {' '}
+                          {side === 'Buy' ? '+' : '−'}
+                          {(x().slip * 100).toFixed(2)}%{x().filled < 1 ? ` · ${tlf('{0}% fills', Math.round(x().filled * 100))}` : ''}
+                        </span>
+                      )}
+                    </Show>
+                  </span>
+                )}
+              </For>
+            </div>
+          )}
+        </Show>
+        <div class="om-opts">
+          <label class="om-check" data-tip="Only makes the position smaller: never opens or adds">
+            <input type="checkbox" checked={reduce()} onChange={(e) => setReduce(e.currentTarget.checked)} /> {tl('Reduce only')}
+          </label>
+          <Show when={!algo() && kind() === 'limit'}>
+            <label class="om-check" data-tip="Rests on the book or is cancelled: never takes, so it pays the maker fee">
+              <input type="checkbox" checked={post()} onChange={(e) => (setPost(e.currentTarget.checked), e.currentTarget.checked && setIoc(false))} /> {tl('Post only')}
+            </label>
+            <label class="om-check" data-tip="Immediate or cancel: what does not fill at once is cancelled">
+              <input type="checkbox" checked={ioc()} onChange={(e) => (setIoc(e.currentTarget.checked), e.currentTarget.checked && setPost(false))} /> IOC
+            </label>
+          </Show>
+          <Show when={!algo() && kind() === 'market'}>
+            <label class="om-check" data-tip="Where a long and a short would fill, as lines on the chart">
+              <input type="checkbox" checked={chartPrefs().marketLines} onChange={(e) => setChartPrefs({ marketLines: e.currentTarget.checked })} /> {tl('Preview')}
+            </label>
+          </Show>
+          {/* "Only when…" is hidden until the server holds the conditions: in the page, a closed tab drops them unsaid. */}
+          <Show when={ONLY_WHEN}>
+            <label class="om-check" data-tip="Held until a price, a ratio, a candle or a time says so">
+              <input type="checkbox" checked={when.on()} onChange={(e) => when.setOn(e.currentTarget.checked)} /> {tl('Only when…')}
+            </label>
+          </Show>
+          <Show when={!algo() && !reduce()}>
+            <label class="om-check" data-tip="A take profit and a stop, live once the entry fills">
+              <input type="checkbox" checked={exitsOn()} onChange={(e) => setExitsOn(e.currentTarget.checked)} /> TP / SL
+            </label>
+          </Show>
+        </div>
+        <Show when={when.on()}>
+          <ConditionsEditor state={when} coins={[...(known()?.keys() ?? [])].sort()} />
+        </Show>
+        <Show when={!algo() && exitsOn() && !reduce()}>
+          <div class="om-exits">
+            <label class="om-field">
+              <span class="bull">TP</span>
+              <input class="om-input num" inputmode="decimal" placeholder={tl('Take profit')} value={tp()} onInput={(e) => setTp(e.currentTarget.value)} {...picked(setTp)} />
+            </label>
+            <label class="om-field">
+              <span class="bear">SL</span>
+              <input class="om-input num" inputmode="decimal" placeholder={tl('Stop loss')} value={sl()} onInput={(e) => setSl(e.currentTarget.value)} {...picked(setSl)} />
+            </label>
+          </div>
+        </Show>
+        <Show
+          when={algo()}
+          fallback={
+            <div class="om-sides">
+              <button class="om-buy" disabled={busy() || watching() || locked()} onClick={() => void send(true)}>
+                {tl('Buy / Long')}
+              </button>
+              <button class="om-sell" disabled={busy() || watching() || locked()} onClick={() => void send(false)}>
+                {tl('Sell / Short')}
+              </button>
+            </div>
+          }
+        >
+          {(k) => <AlgoForm kind={k()} account={a().id} coin={coin()!} size={size} reduce={reduce} book={book} watching={watching()} locked={locked()} szDecimals={dec()} wrap={(spec) => held({ coin: spec.coin, buy: spec.buy, size: spec.size, reduceOnly: spec.reduceOnly }, { kind: 'algo', spec: spec as Exclude<AlgoSpec, { kind: 'when' }> })} />}
+        </Show>
+        </Show>
+        <Show when={watching()}>
+          <p class="dim om-note">{tl('Watching only: this account has no key to send orders with.')}</p>
+        </Show>
+        <Show when={last()}>{(l) => <p class={`om-note ${l().ok ? 'dim' : 'warn'}`}>{l().ok ? '✓' : '▲'} {l().text}</p>}</Show>
+        <Show when={position()}>
+          {(p) => (
+            <div class="om-pos num">
+              <span classList={{ bull: p().size > 0, bear: p().size < 0 }}>{p().size > 0 ? tl('Long') : tl('Short')}</span> {coins(p().size, dec())} @ {price(p().entry)}
+              <span classList={{ bull: p().pnl > 0, bear: p().pnl < 0 }}>
+                {usd(p().pnl, true)} ({pct(p().roe)})
+              </span>
+              <Show when={p().liquidation}>
+                <span class="dim">{tl('liq')} {price(p().liquidation)}</span>
+              </Show>
+              <Show when={!watching()}>
+                <span class="spacer" />
+                <button class="tb" classList={{ on: hedge() }} data-tip="Cover it with the other side of another coin" onClick={() => setHedge(!hedge())}>
+                  {tl('Hedge')}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+        <Show when={hedge() && !watching() && position()}>{(p) => <Hedge account={a()} position={p()} />}</Show>
+      </Show>
+      <Show when={state()}>
+        {(s) => (
+          <dl class="om-summary num">
+            <dt>{tl('Account')}</dt>
+            <dd>{usd(s().value)}</dd>
+            <dt>{tl('Margin used')}</dt>
+            <dd>{usd(s().marginUsed)}</dd>
+            <dt>{tl('Available')}</dt>
+            <dd>{usd(s().withdrawable)}</dd>
+          </dl>
+        )}
+      </Show>
+      </div>
+    </div>
+  );
+}
+
+/** The DOM opened for an account, if one still is: kept in this browser, never in the workspace. */
+function domOf(account: string): Panel | undefined {
+  return Object.values(doc.panels).find((p) => p.type === 'dom' && (readJson(`domAccount:${p.id}`) as { account?: string } | null)?.account === account);
+}
+
+/** The account's exchange's own market for a coin, as the catalog names it: the DOM draws that one, not the chart's exchange. */
+export async function venueMarket(a: AccountRef, coin: string): Promise<string | null> {
+  const venue = `${a.venue}-perp`;
+  const plain = coin.replace(/^k(?=[A-Z])/, '');
+  const all = (await catalog()).products.filter((p) => p.venue === venue);
+  // A testnet account opens the testnet market where there is one (BTC), so testnet orders are
+  // never read against mainnet prices; a mainnet account never opens it.
+  const test = all.filter((p) => isTestnetMarket(p.market));
+  const live = all.filter((p) => !isTestnetMarket(p.market));
+  const list = a.network === 'testnet' && test.some((p) => p.base === plain.toUpperCase()) ? test : live;
+  return (list.find((p) => p.base === coin) ?? list.find((p) => p.base.toUpperCase() === plain.toUpperCase()))?.market ?? null;
+}
+
+type PlainKind = 'market' | 'limit' | 'stop';
+const PLAIN: PlainKind[] = ['market', 'limit', 'stop'];
+
+/** The coin's funding: the rate the next settlement pays, an hour's worth, and the time to it. */
+function Funding(props: { venue: Venue; network: Network; coin: string }) {
+  const [rate, setRate] = createSignal<number | null>(null);
+  const [now, setNow] = createSignal(Date.now());
+  const read = () => void fundingRate(props.venue, props.network, props.coin).then(setRate);
+  createEffect(on(() => [props.venue, props.network, props.coin], () => (setRate(null), read())));
+  let minute = Math.floor(Date.now() / 60_000);
+  const timer = setInterval(() => {
+    setNow(Date.now());
+    // Read again each minute, and so just after each settlement.
+    if (Math.floor(Date.now() / 60_000) !== minute) (minute = Math.floor(Date.now() / 60_000)), read();
+  }, 1000);
+  onCleanup(() => clearInterval(timer));
+  return (
+    <Show when={rate() !== null}>
+      <div class="om-funding" data-tip="Funding is paid every hour. Above zero, longs pay shorts; below zero, shorts pay longs. The countdown is to the next payment">
+        <span class="dim">{tl('Funding rate / Countdown')}</span>
+        <span class="num">
+          {(rate()! * 100).toFixed(4)}% / {countdown(nextFunding(now()) - now())}
+        </span>
+      </div>
+    </Show>
+  );
+}

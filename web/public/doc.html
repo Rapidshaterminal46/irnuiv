@@ -1,0 +1,653 @@
+<!-- 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Frost Script docs · Tradoor Terminal</title>
+<meta name="description" content="Frost Script, tradoor's language for indicators of your own: how a script runs, settings, variables, every function, drawing, limits and safety.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/moved.js"></script>
+<script src="/doc.js" defer></script>
+<style>
+  :root { --bg: #070907; --surface: #0d100e; --surface-2: #131714; --border: #232823; --text: #dfe6e0; --muted: #9aa29b; --dim: #5d645e; --bull: #aafd35; --bear: #ff4d5f; --warn: #ffc247; --ice: #8fd3ff; --font: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.65 var(--font); }
+  a { color: var(--ice); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .top b { color: var(--bull); letter-spacing: 0.16em; }
+  .top .spacer { flex: 1; }
+  .top a { letter-spacing: 0; text-transform: none; }
+  .wrap { display: flex; max-width: 1180px; margin: 0 auto; }
+  nav { position: sticky; top: 41px; align-self: flex-start; width: 240px; flex: none; max-height: calc(100vh - 41px); overflow-y: auto; padding: 22px 16px 40px 20px; border-right: 1px solid var(--border); font-size: 12px; }
+  nav .group { margin: 0 0 6px; color: var(--dim); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
+  /* The app's ice crystal, drawn, sized to the text it stands by and set on its middle. */
+  svg.ice { display: inline-block; width: 1em; height: 1em; vertical-align: -0.19em; margin-right: 0.35em; fill: none; stroke: var(--ice); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  nav ol { list-style: none; margin: 0 0 18px; padding: 0; }
+  nav li a { display: block; padding: 3px 0 3px 10px; border-left: 1px solid var(--border); color: var(--muted); }
+  nav li a:hover { color: var(--text); border-left-color: var(--ice); text-decoration: none; }
+  nav .soon { color: var(--dim); font-size: 11px; padding-left: 10px; }
+  main { flex: 1; min-width: 0; padding: 26px 32px 80px; }
+  h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: 0.02em; }
+  .ai { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; }
+  .ai button { font: inherit; font-size: 12px; color: var(--bg); background: var(--ice); border: 0; padding: 6px 14px; cursor: pointer; }
+  .ai button:disabled { opacity: 0.5; cursor: default; }
+  .ai span { color: var(--muted); font-size: 12px; }
+  .ai-text summary { cursor: pointer; color: var(--muted); }
+  .ai-text pre { max-height: 420px; white-space: pre-wrap; }
+  .lede { margin: 0 0 26px; color: var(--muted); max-width: 72ch; }
+  h2 { margin: 42px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 15px; letter-spacing: 0.04em; }
+  h3 { margin: 24px 0 6px; font-size: 13px; color: var(--ice); }
+  p, li { max-width: 78ch; }
+  p { margin: 8px 0; }
+  ul { padding-left: 20px; }
+  li { margin: 3px 0; }
+  code { padding: 1px 4px; background: var(--surface-2); border: 1px solid var(--border); font: inherit; font-size: 12px; color: var(--text); }
+  pre { margin: 10px 0 14px; padding: 12px 14px; overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-left: 2px solid var(--ice); font: 12px/1.6 var(--font); }
+  pre code { padding: 0; border: 0; background: none; }
+  pre .c { color: var(--dim); }
+  table { width: 100%; max-width: 860px; margin: 10px 0 16px; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { color: var(--dim); font-weight: 400; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; }
+  td:first-child { white-space: nowrap; }
+  .note { margin: 12px 0; padding: 9px 12px; border: 1px solid color-mix(in oklab, var(--ice) 35%, transparent); background: color-mix(in oklab, var(--ice) 6%, transparent); color: var(--muted); max-width: 78ch; }
+  .note.warn { border-color: color-mix(in oklab, var(--warn) 40%, transparent); background: color-mix(in oklab, var(--warn) 6%, transparent); }
+  .note b { color: var(--text); }
+  .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #0006; }
+  footer { margin-top: 60px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11px; }
+  @media (max-width: 820px) {
+    .wrap { display: block; }
+    nav { position: static; width: auto; max-height: none; border-right: 0; border-bottom: 1px solid var(--border); padding: 16px; }
+    nav ol { columns: 2; column-gap: 16px; }
+    main { padding: 20px 16px 60px; }
+    td:first-child { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <b>tradoor</b> docs
+  <span class="spacer"></span>
+  <a href="/">Open tradoor</a>
+</header>
+<div class="wrap">
+  <nav aria-label="Contents">
+    <p class="group"><svg class="ice" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L12 22M3.3 7L20.7 17M3.3 17L20.7 7M12 6.4L10 4.2M12 6.4L14 4.2M7.2 9.2L4.2 9.8M7.2 9.2L6.2 6.3M7.2 14.8L6.2 17.7M7.2 14.8L4.2 14.2M12 17.6L14 19.8M12 17.6L10 19.8M16.8 14.8L19.8 14.2M16.8 14.8L17.8 17.7M16.8 9.2L17.8 6.3M16.8 9.2L19.8 9.8"/></svg>Frost Script</p>
+    <ol>
+      <li><a href="#frost-script">What it is</a></li>
+      <li><a href="#start">Your first script</a></li>
+      <li><a href="#runs">How a script runs</a></li>
+      <li><a href="#syntax">Writing it down</a></li>
+      <li><a href="#values">Bar values</a></li>
+      <li><a href="#settings">Settings</a></li>
+      <li><a href="#variables">Variables and state</a></li>
+      <li><a href="#history">Looking back: x[n]</a></li>
+      <li><a href="#logic">Arithmetic and logic</a></li>
+      <li><a href="#na">No value: na</a></li>
+      <li><a href="#texts">Texts</a></li>
+      <li><a href="#flow">if, for and while</a></li>
+      <li><a href="#lists">Lists</a></li>
+      <li><a href="#functions">Functions of your own</a></li>
+      <li><a href="#remember">Functions over bars</a></li>
+      <li><a href="#math">Maths</a></li>
+      <li><a href="#colours">Colours</a></li>
+      <li><a href="#drawing">Plots, marks and shading</a></li>
+      <li><a href="#shapes">Lines, labels and boxes</a></li>
+      <li><a href="#drawings">Drawing tools</a></li>
+      <li><a href="#table">The table</a></li>
+      <li><a href="#strategies">Strategies and backtests</a></li>
+      <li><a href="#alerts">Alerts</a></li>
+      <li><a href="#examples">Examples</a></li>
+      <li><a href="#from-pine">From Pine Script, with an AI</a></li>
+      <li><a href="#mistakes">Mistakes and messages</a></li>
+      <li><a href="#limits">Limits</a></li>
+      <li><a href="#safety">Safety</a></li>
+      <li><a href="#account">Your scripts and your account</a></li>
+      <li><a href="#community">Public scripts and the Community</a></li>
+      <li><a href="/community.html">The Community showcase ↗</a></li>
+    </ol>
+    <p class="soon">More of tradoor's docs come here.</p>
+  </nav>
+
+  <main>
+    <h1 id="frost-script"><svg class="ice" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L12 22M3.3 7L20.7 17M3.3 17L20.7 7M12 6.4L10 4.2M12 6.4L14 4.2M7.2 9.2L4.2 9.8M7.2 9.2L6.2 6.3M7.2 14.8L6.2 17.7M7.2 14.8L4.2 14.2M12 17.6L14 19.8M12 17.6L10 19.8M16.8 14.8L19.8 14.2M16.8 14.8L17.8 17.7M16.8 9.2L17.8 6.3M16.8 9.2L19.8 9.8"/></svg>Frost Script</h1>
+    <p class="lede">tradoor's own language for indicators: readable lines that work out a value on every bar and draw it — lines, histograms, levels, marks, shapes, labels and a table, on the chart or in a pane of their own — with settings of every kind and the same numbers as the built-in indicators.</p>
+
+    <p>A script reads the chart's candles and gives back what to draw. That is all it can do: it has no word for the network, your account, your browser or the page, so a script someone else wrote can draw wrong lines at worst, and nothing more. See <a href="#safety">Safety</a>.</p>
+    <p>Every built-in indicator that can be written in Frost Script shows its own source: open its settings and the <b>Source</b> tab — the EMA ribbon, Ichimoku, the swing map and the key levels among them. Each gives exactly the numbers the built-in does, and they are the best place to start.</p>
+
+    <h2 id="start">Your first script</h2>
+    <ol>
+      <li>On a chart, open <b>Add an indicator</b> and press <b>New Frost Script</b>. Writing a script needs you <a href="#account">signed in with Telegram or Discord</a>.</li>
+      <li>The editor opens on a small script. Change it, or start from one of the examples on the left.</li>
+      <li>Under the text it says <b>✓ Checks</b>, or which line and column a mistake is on — click the message to go there.</li>
+      <li><b>Save and add to chart</b>. The script is now one of your indicators, in the picker under <b>My scripts</b>, with its own settings, style and source.</li>
+    </ol>
+<pre><code><span class="c">// A moving average, and a mark where price crosses above it</span>
+input length = 20 min 2 max 500 "Length"
+average = ema(close, length)
+plot(average, "Average", blue)
+mark(crossover(close, average), "Up", below, green)</code></pre>
+
+    <h2 id="runs">How a script runs</h2>
+    <p>The script is worked out once for every bar on the chart, from the oldest to the newest, top to bottom. On each bar, <code>close</code> is that bar's close, a variable holds what it was set to on that bar, and <code>plot</code> puts that bar's point on the line.</p>
+    <ul>
+      <li>On a chart it runs over the closed bars and the bar still forming, again a few times a second as prices move. The forming bar is the last, and <code>islast</code> is true on it: what the script draws there can change, or go, until the bar closes. Each run starts again from the first bar, so a <code>state</code> keeps nothing from an earlier run.</li>
+      <li>An alert and the strategy tester see <b>closed bars</b> only: there the newest closed bar is the last.</li>
+      <li>It runs in your browser, in tradoor's own engine for Frost Script. Nothing of it runs on the server.</li>
+    </ul>
+
+    <h2 id="syntax">Writing it down</h2>
+    <ul>
+      <li>One statement a line. <code>;</code> also ends one, so two may share a line. Inside round brackets a statement may run on over several lines.</li>
+      <li><code>//</code> starts a note, to the end of the line.</li>
+      <li>Numbers are written <code>14</code>, <code>2.5</code>, <code>.5</code>: digits and one point, 15 digits at most. Texts go in double quotes: <code>"RSI"</code>; <code>"\n"</code> is a line break in one.</li>
+      <li>Colours are written by name, as <code>#rrggbb</code>, or with <code>rgb()</code>: see <a href="#colours">Colours</a>.</li>
+      <li>Names are letters, digits and <code>_</code>, starting with a letter or <code>_</code>, up to 40 long. Capitals count: <code>Length</code> is not <code>length</code>.</li>
+      <li>These words belong to the language: <code>input state if else for to while break continue fn return and or not pane na true false</code>, and so do the bar values, function, colour and style names below. A variable cannot take them.</li>
+      <li>What a function is given goes in order, or by name: <code>plot(x, "X", width = 2)</code>, <code>line(a, b, c, d, color = red, style = dashed)</code>.</li>
+    </ul>
+
+    <h2 id="values">Bar values</h2>
+    <table>
+      <tr><th>Name</th><th>On each bar</th></tr>
+      <tr><td><code>open high low close</code></td><td>Its prices.</td></tr>
+      <tr><td><code>volume</code></td><td>What traded in it.</td></tr>
+      <tr><td><code>hl2 hlc3 ohlc4</code></td><td>(high + low) / 2, (high + low + close) / 3, (open + high + low + close) / 4</td></tr>
+      <tr><td><code>tr</code></td><td>True range: the larger of high − low and how far either reaches from the close before. On the first bar, high − low.</td></tr>
+      <tr><td><code>bar</code></td><td>Its place: 0 for the first bar the chart holds, then 1, 2, … <code>lastbar</code> is the newest's.</td></tr>
+      <tr><td><code>rightedge</code></td><td>The plot's right edge, as a shape's x: <code>rightedge - 40</code> is forty bar widths in from it, wherever the chart is zoomed or moved. See <a href="#shapes">shapes</a>.</td></tr>
+      <tr><td><code>isfirst islast</code></td><td>True on the first bar, and on the newest: on a chart, the one still forming.</td></tr>
+      <tr><td><code>time</code></td><td>When it opened, in milliseconds since 1970, UTC. <code>interval</code> is a bar's length, in milliseconds.</td></tr>
+      <tr><td><code>day week month year</code></td><td>Which UTC day, week (from Monday), month and year it is in, as a number that changes when a new one begins: <code>changed(week)</code> is true on a week's first bar. <code>year</code> is also the year itself.</td></tr>
+      <tr><td><code>hour minute dayofweek dayofmonth monthofyear</code></td><td>Its time, UTC. <code>dayofweek</code> is 1 on a Sunday, 2 on a Monday, as Pine counts; the words <code>sunday</code> to <code>saturday</code> stand for those numbers.</td></tr>
+      <tr><td><code>tick decimals</code></td><td>The market's price step, and how many decimals its prices are written with.</td></tr>
+      <tr><td><code>na</code></td><td>No value. See <a href="#na">na</a>.</td></tr>
+      <tr><td><code>true false</code></td><td>1 and 0.</td></tr>
+    </table>
+
+    <h2 id="settings">Settings</h2>
+<pre><code>input length = 14 min 2 max 500 "Length"
+input mult = 2 min 0.1 max 10 step 0.1 "Multiplier"
+input showLabels = true "Show labels"
+input lineColor = #2962ff "Line colour"
+input size = "small" from "tiny", "small", "normal", "large" "Label size"
+input start = date(2024, 1, 1) "Range start"</code></pre>
+    <ul>
+      <li>A setting is a <b>number</b>, a tick (<code>true</code> or <code>false</code>), a <b>colour</b>, a <b>choice</b> of texts, or a <b>moment</b> (<code>date(year, month, day, hour, minute)</code>, UTC). Its settings dialog shows a number field, a tick box, a colour picker, a list or a date to match.</li>
+      <li>A number takes any of <code>min</code>, <code>max</code> and <code>step</code>. It takes whole numbers when its default is whole and its step, if it has one, is whole too.</li>
+      <li>A choice's value is the text chosen: <code>size == "small"</code>.</li>
+      <li>The label in quotes is what the settings dialog shows; without one it shows the name.</li>
+      <li>A setting is the same on every bar: use it anywhere a number goes, and as a length. Up to 32, at the top level.</li>
+    </ul>
+
+    <h2 id="variables">Variables and state</h2>
+<pre><code>range = high - low                 <span class="c">// set on every bar</span>
+state count = 0                    <span class="c">// starts at 0 the first time…</span>
+count = count + 1                  <span class="c">// …and keeps its value from bar to bar</span></code></pre>
+    <ul>
+      <li><code>name = value</code> sets a variable for this bar. A plain variable starts every bar with no value, until a line sets it.</li>
+      <li><code>state name = start</code> starts once, the first time the line is reached, and keeps its value from one bar to the next: a running total, a trend, a stop that trails, the line it drew. Its start is a plain value — a number, a text, a setting, <code>na</code> — not a function over bars.</li>
+      <li>A variable holds a number or a text, and keeps to the one it was first set to.</li>
+      <li>A variable can be read before the line that sets it, as <code>average[1]</code> in its own definition.</li>
+      <li>A variable may share a function's name — <code>sum</code>, <code>label</code>, <code>rising</code> — as a call has brackets; not a bar value's, a colour's or a word of the language's.</li>
+    </ul>
+
+    <h2 id="history">Looking back: x[n]</h2>
+<pre><code>gap = open - close[1]              <span class="c">// from the close a bar ago</span>
+climbing = close > close[1] and close[1] > close[2]</code></pre>
+    <ul>
+      <li><code>x[n]</code> is what <code>x</code> ended bar n bars ago on. <code>x[0]</code> is <code>x</code> now.</li>
+      <li>It works on number variables and on the bar values: <code>close[1]</code>, <code>high[i]</code> in a loop. To look back at a sum, name it first.</li>
+      <li><code>n</code> is from 0 to 5,000, and can be worked out: <code>close[length]</code>. Before the first bar there is no value.</li>
+    </ul>
+
+    <h2 id="logic">Arithmetic and logic</h2>
+    <table>
+      <tr><th>Write</th><th>Means</th></tr>
+      <tr><td><code>+ - * / %</code></td><td>Add, subtract, multiply, divide, remainder. <code>-x</code> turns the sign. <code>+</code> also joins texts.</td></tr>
+      <tr><td><code>== != &lt; &lt;= &gt; &gt;=</code></td><td>Compare: 1 when true, 0 when not. Texts compare with <code>==</code> and <code>!=</code>.</td></tr>
+      <tr><td><code>and or not</code></td><td>Logic. Any number other than 0 is true; 0 and <code>na</code> are not.</td></tr>
+      <tr><td><code>c ? a : b</code></td><td><code>a</code> where <code>c</code> is true, else <code>b</code>: both numbers, or both texts.</td></tr>
+      <tr><td><code>( )</code></td><td>First. Then <code>-x</code>; then <code>* / %</code>; then <code>+ -</code>; then comparisons; then <code>not</code>, <code>and</code>, <code>or</code>; then <code>? :</code>.</td></tr>
+    </table>
+
+    <h2 id="na">No value: na</h2>
+    <p>A value can be missing: an average before it has enough bars, <code>close[1]</code> on the first bar, a division by zero. Frost Script calls it <code>na</code>, and a line simply has a gap where its value is <code>na</code>.</p>
+    <ul>
+      <li>Arithmetic with <code>na</code> gives <code>na</code>; so does a division by zero.</li>
+      <li>A comparison with <code>na</code> is not true, so an <code>if</code> on it does not run — and <code>x != y</code> is not true where <code>x</code> is <code>na</code>: write <code>isna(x) or x != y</code>.</li>
+      <li><code>max(na, 0)</code> is <code>na</code>, not 0: no value in, no value out.</li>
+      <li><code>isna(x)</code> asks; <code>nz(x)</code> gives 0 for <code>na</code>, <code>nz(x, y)</code> gives <code>y</code>. As a colour, <code>na</code> is none: nothing is drawn.</li>
+    </ul>
+
+    <h2 id="texts">Texts</h2>
+<pre><code>tag = close > open ? "Up" : "Down"
+line1 = tag + " " + str(round(change(close), 2))
+note = "Since " + duration(time - time[10]) + "\nat " + str(close, decimals)</code></pre>
+    <table>
+      <tr><th>Write</th><th>Gives</th></tr>
+      <tr><td><code>"text" + "text"</code></td><td>The two joined. A number joined to a text is written plainly.</td></tr>
+      <tr><td><code>str(x)</code></td><td>A number as a text: whole numbers bare, others to up to 8 decimals.</td></tr>
+      <tr><td><code>str(x, 2)</code></td><td>To 2 decimals. <code>str(x, decimals)</code> writes it as the market writes a price.</td></tr>
+      <tr><td><code>duration(ms)</code></td><td>A stretch of time: <code>3h</code>, <code>2d 4h</code>.</td></tr>
+    </table>
+    <p>Texts go into titles, labels, the table and settings' choices; a text a script makes is cut at 1,000 characters.</p>
+
+    <h2 id="flow">if, for and while</h2>
+<pre><code>input length = 10 min 1 max 100
+if close > open {
+  colour = 1
+} else if close &lt; open {
+  colour = -1
+} else {
+  colour = 0
+}
+
+total = 0
+for i = 0 to length - 1 {
+  total = total + volume[i]
+}
+for k = 9 to 0 by -1 {             <span class="c">// down, by any step</span>
+  if close[k] > open[k] {
+    break
+  }
+}</code></pre>
+    <ul>
+      <li>Blocks go in braces. <code>else</code> may start the line after the closing brace.</li>
+      <li><code>for i = a to b</code> counts up from <code>a</code> to <code>b</code>, both included; if <code>b</code> is below <code>a</code> it does not run. <code>by -1</code> counts down, <code>by 2</code> in twos.</li>
+      <li><code>while condition { }</code> goes round while the condition holds. <code>break</code> leaves a loop, <code>continue</code> goes on to its next round. One loop goes round 10,000 times at most.</li>
+      <li>Inside <code>if</code>, <code>for</code> and <code>while</code>: setting variables, <code>state</code>, maths, texts, lists, shapes, the table's cells, functions of your own. Not there: plots and marks, settings, <code>pane</code>, and the functions over bars below.</li>
+    </ul>
+
+    <h2 id="lists">Lists</h2>
+<pre><code>state swings = list()              <span class="c">// kept from bar to bar</span>
+ph = pivothigh(5, 5)
+if not isna(ph) {
+  swings.push(ph)
+}
+average = swings.avg()
+plot(swings.size() > 0 ? swings.last() : na, "Last swing")</code></pre>
+    <ul>
+      <li><code>name = list()</code> makes an empty list of numbers; <code>state name = list()</code> keeps it from bar to bar.</li>
+      <li><code>push(v) pop() shift() unshift(v) get(i) set(i, v) insert(i, v) remove(i) clear() size() first() last() sum() avg() min() max() indexof(v) includes(v) sort() reverse()</code>, each written after the list's name: <code>swings.get(0)</code>.</li>
+      <li><code>get(-1)</code> is the last. A place outside the list is an error that says so.</li>
+      <li>A list holds numbers: lines and labels by the number they are given, a kind by 1 or 0. Up to 5,000 values — pushed when full, its oldest goes — and 32 lists.</li>
+    </ul>
+
+    <h2 id="functions">Functions of your own</h2>
+<pre><code>fn middle(length) {
+  return (highest(high, length) + lowest(low, length)) / 2
+}
+fn band(x, width) {
+  return x + width, x - width
+}
+base = middle(26)
+upper, lower = band(base, atr(14))</code></pre>
+    <ul>
+      <li><code>fn name(a, b) { … }</code> at the top level; <code>return</code> gives back a value, or several: <code>p, q = f(x)</code>. One that gives back nothing is called on a line of its own.</li>
+      <li>A function's names are its own. It reads the script's names, but setting one inside makes a new one of the function's: to change the script's, give the value back, or keep it in a list.</li>
+      <li>Each call has its own <code>state</code> and its own memory for <code>ema()</code> and the rest, as Pine's do. A function may call others, but not itself. Plots, settings and the pane are not inside functions.</li>
+    </ul>
+
+    <h2 id="remember">Functions over bars</h2>
+    <p>These remember the bars before: an average needs the last <i>length</i> values. So each one is worked out on <b>every</b> bar, which is why they go outside <code>if</code>, <code>for</code> and <code>while</code> — and why both sides of <code>c ? a : b</code> are always worked out. A length is from 1 to 5,000: a number, a setting, or maths on them such as <code>length * 2</code> or <code>round(length / 2)</code>, rounded to a whole number. It cannot be a variable.</p>
+    <table>
+      <tr><th>Function</th><th>Gives</th></tr>
+      <tr><td><code>sma ema rma wma vwma hma</code><br>(x, length)</td><td>Simple, exponential (seeded with the simple average), Wilder's (as RSI and ATR use), weighted, volume-weighted and Hull averages.</td></tr>
+      <tr><td><code>stdev dev median</code> (x, length)</td><td>Standard deviation of the whole set (÷ length), mean absolute deviation, median.</td></tr>
+      <tr><td><code>highest lowest sum</code> (x, length)</td><td>The highest, the lowest, and the sum of the last <i>length</i>. <code>highest(n)</code> reads the highs, <code>lowest(n)</code> the lows.</td></tr>
+      <tr><td><code>highestbars lowestbars</code> (x, length)</td><td>How many bars back the highest or lowest is: 0 or less, as Pine gives it.</td></tr>
+      <tr><td><code>rsi(x, length)</code>, <code>atr(length)</code></td><td>Relative Strength Index, 0 to 100; average true range, <code>rma(tr, length)</code>.</td></tr>
+      <tr><td><code>change(x)</code>, <code>change(x, n)</code>, <code>roc(x, n)</code></td><td><code>x − x[1]</code>, <code>x − x[n]</code>, and that as a percentage of <code>x[n]</code>.</td></tr>
+      <tr><td><code>linreg cci mfi percentrank</code> (x, length)</td><td>Linear regression at the newest bar; commodity channel index; money flow index (with volume); percent of the values before that are at or below this one.</td></tr>
+      <tr><td><code>stoch(x, high, low, length)</code>, <code>correlation(a, b, length)</code></td><td>Stochastic, 0 to 100; correlation, −1 to 1.</td></tr>
+      <tr><td><code>rising falling</code> (x, n)</td><td>True where <code>x</code> is above (below) each of its <i>n</i> values before.</td></tr>
+      <tr><td><code>pivothigh pivotlow</code> (left, right)</td><td>The high (low) <i>right</i> bars back, where it is higher (lower) than the <i>left</i> bars before it and the <i>right</i> bars after; <code>na</code> elsewhere. Known <i>right</i> bars late, as in Pine. A value may come first: <code>pivothigh(close, 5, 5)</code>.</td></tr>
+      <tr><td><code>profile(length, rows)</code></td><td>The volume profile of the last <i>length</i> bars, each bar's volume spread over the <i>rows</i> (1 to 500) of their range, as the chart's own profiles do. <code>poc, vah, val = profile(100, 24)</code> gives the point of control and the value area (70%) high and low; <code>profile(100, 24)</code> alone the point of control. Worked out by tradoor, not by the script's loops, so it stays quick on every bar: <code>poc[5]</code> is the node behind a pivot 5 bars back. <code>na</code> until <i>length</i> bars have passed.</td></tr>
+      <tr><td><code>crossover crossunder cross</code> (a, b)</td><td>True on the bar <code>a</code> goes from at or below <code>b</code> to above it, the other way, or either.</td></tr>
+      <tr><td><code>barssince(c)</code>, <code>valuewhen(c, x)</code></td><td>Bars since <code>c</code> was last true (0 on that bar), and <code>x</code> as it was then.</td></tr>
+      <tr><td><code>changed(x)</code>, <code>cum(x)</code>, <code>cum(x, c)</code></td><td>True on a bar where <code>x</code> is not what it was a bar ago; the sum of every <code>x</code> so far; and the sum since the bar <code>c</code> was last true, <code>na</code> until <code>x</code> has had a value, as <code>cum(delta("bybit-perp") * close("bybit-perp"), changed(day))</code>.</td></tr>
+      <tr><td><code>delta()</code>, <code>cvd()</code>, <code>cvd(c)</code></td><td>What market buyers took less what market sellers did in the bar, and the sum of it so far: cumulative volume delta, started again from 0 on each bar <code>c</code> is true, as <code>cvd(changed(week))</code>. Exact where the exchange reports its buyers, as Binance does; elsewhere, and on the forming bar until it closes, estimated from where the bar closed in its range. <code>delta() * close</code> is the bar's net taker flow in dollars, what the Flow panel counts a minute at a time.</td></tr>
+      <tr><td><code>cvd(m)</code>, <code>cvd(m, c)</code>, <code>delta(m)</code>, <code>open high low close volume</code> (m)</td><td>Another market's, on this chart's bars: <code>m</code> names it as a text. <code>"bybit-perp"</code> is the chart's coin there; <code>"okx-spot:ETH"</code> that coin, in the chart's quote where it is listed, else USDT, USD or USDC; <code>"coinbase-spot:BTCUSD"</code> that market. Loaded the first time the script reads it, then live; <code>na</code> on a bar it has none, and everywhere if that exchange does not list it. Up to 32 markets a script. <code>delta("binance-perp") * close("binance-perp")</code> is its delta in dollars.</td></tr>
+      <tr><td><code>open high low close volume</code> (tf), (tf, n)</td><td>A higher timeframe of this chart, its candles built from the chart's own bars: <code>tf</code> is <code>"15m"</code>, <code>"4h"</code>, <code>"1D"</code>, <code>"1W"</code> (from Monday), <code>"1M"</code>, or minutes as <code>"240"</code>, all UTC. <code>high("1D")</code> is the day's high so far, which moves with the forming bar; <code>high("1D", 1)</code> the day before's, closed, and <code>n</code> more goes further back. Nothing is read ahead of a bar, so what a script drew on a closed bar stays. It reaches back as far as the chart's bars do, <code>na</code> before; up to 8 timeframes a script, in alerts and the strategy tester too. <code>high("1D")[1]</code> is its value a chart bar ago, not the day before: that is <code>high("1D", 1)</code>. A new 4-hour candle starts where <code>changed(floor(hour / 4))</code>. Another market's timeframe is its name, <code>@</code> and the timeframe: <code>close("bybit-perp@1h")</code>, <code>high("okx-spot:ETH@4h", 1)</code>, <code>close("binance-spot:ETH@USDT@1D")</code>, its candles built the same way from its bars on this chart's timeframe; a timeframe no longer than the chart's is its own bars. On a seconds chart, another market has bars only on Binance spot.</td></tr>
+    </table>
+    <p>An average that meets <code>na</code> starts over after it, as the built-in indicators do.</p>
+
+    <h2 id="math">Maths</h2>
+    <p>These work out a value from what they are given, and go anywhere.</p>
+    <table>
+      <tr><th>Function</th><th>Gives</th></tr>
+      <tr><td><code>abs sqrt log log10 exp sign</code> (x)</td><td>Without its sign; square root (<code>na</code> below zero); logarithms (<code>na</code> at zero and below); e to the <code>x</code>; −1, 0 or 1.</td></tr>
+      <tr><td><code>pow(x, y)</code></td><td><code>x</code> to the power <code>y</code>.</td></tr>
+      <tr><td><code>round(x)</code>, <code>round(x, digits)</code>, <code>floor ceil</code></td><td>To the nearest whole number or to 0–10 decimals; down; up.</td></tr>
+      <tr><td><code>min max avg</code> (a, b, …)</td><td>The least, the greatest, and the average of 2 to 12 values; <code>na</code> if any is.</td></tr>
+      <tr><td><code>clamp(x, low, high)</code></td><td><code>x</code> kept between the two.</td></tr>
+      <tr><td><code>nz(x)</code>, <code>nz(x, y)</code>, <code>isna(x)</code></td><td><code>x</code>, or 0 — or <code>y</code> — where it is <code>na</code>; whether it is.</td></tr>
+      <tr><td><code>sin cos tan atan</code> (x), <code>atan2(y, x)</code>, <code>pi</code></td><td>In radians.</td></tr>
+      <tr><td><code>date(year, month, day, hour, minute)</code></td><td>A moment in milliseconds, UTC; the hour and minute may be left out.</td></tr>
+      <tr><td><code>barat(time)</code></td><td>The place of the bar holding a moment; <code>na</code> before the first.</td></tr>
+    </table>
+
+    <h2 id="colours">Colours</h2>
+    <p>
+      <span class="swatch" style="background:#26a69a"></span><code>green</code>
+      <span class="swatch" style="background:#aafd35"></span><code>lime</code>
+      <span class="swatch" style="background:#ff4d5f"></span><code>red</code>
+      <span class="swatch" style="background:#ff9800"></span><code>orange</code>
+      <span class="swatch" style="background:#ffeb3b"></span><code>yellow</code>
+      <span class="swatch" style="background:#2962ff"></span><code>blue</code>
+      <span class="swatch" style="background:#00bcd4"></span><code>aqua</code><br>
+      <span class="swatch" style="background:#009688"></span><code>teal</code>
+      <span class="swatch" style="background:#b388ff"></span><code>purple</code>
+      <span class="swatch" style="background:#f06292"></span><code>pink</code>
+      <span class="swatch" style="background:#e8e8e8"></span><code>white</code>
+      <span class="swatch" style="background:#787b86"></span><code>gray</code>
+      <span class="swatch" style="background:#000000"></span><code>black</code>
+      <span class="swatch" style="background:#b2b5be"></span><code>silver</code><br>
+      <span class="swatch" style="background:#880e4f"></span><code>maroon</code>
+      <span class="swatch" style="background:#311b92"></span><code>navy</code>
+      <span class="swatch" style="background:#808000"></span><code>olive</code>
+      <span class="swatch" style="background:#e040fb"></span><code>fuchsia</code>
+    </p>
+    <ul>
+      <li>Any colour: <code>#ff9800</code>, <code>#f90</code>, <code>#ff980080</code> (its last two the opacity), <code>rgb(255, 152, 0)</code>, <code>rgb(255, 152, 0, 0.5)</code>.</li>
+      <li><code>alpha(colour, opacity)</code> sets how solid it is, 0 to 1: <code>alpha(blue, 0.2)</code>. <code>gradient(value, low, high, colourLow, colourHigh)</code> mixes between two.</li>
+      <li>A colour is a value like any other: <code>c = close > open ? green : red</code>, a setting, a list's value. <code>na</code> is no colour.</li>
+      <li>A line with no colour takes the next of blue, orange, purple, aqua, red, green, yellow and pink. Every colour can also be changed in the indicator's <b>Style</b> tab.</li>
+    </ul>
+
+    <h2 id="drawing">Plots, marks and shading</h2>
+    <p>These draw along the bars, at the top level, on every bar. Each line needs a title of its own (up to 40 characters): it is what the legend and the Style tab show.</p>
+    <table>
+      <tr><th>Write</th><th>Draws</th></tr>
+      <tr><td><code>plot(value, "Title", color, width, style, offset)</code></td><td>A line through each bar's value, with gaps where it is <code>na</code>. <code>style</code>: <code>line steps dots dashed dotted</code>. Width 0.5 to 10. <code>offset</code> moves it by bars: 26 draws it 26 bars ahead, past the newest. A colour that changes from bar to bar colours the line bar by bar.</td></tr>
+      <tr><td><code>histogram(value, "Title", color, offset)</code></td><td>A bar from zero for each value, in a colour of its own bar by bar if it is given one; with none, above zero and below take the chart's up and down colours.</td></tr>
+      <tr><td><code>candles(open, high, low, close, "Title", color, wickcolor, bordercolor)</code></td><td>A candle a bar from any four values, on the script's scale: <code>candles(o, h, l, c, "RSI candles")</code> in a pane of its own draws an indicator as candles. With no colour, rising and falling take the chart's up and down; a colour can change bar by bar, and <code>na</code> leaves that bar out. The wicks take the body's colour unless given one; a border is drawn only where given. A bar where any of the four is <code>na</code> has no candle.</td></tr>
+      <tr><td><code>ohlc(open, high, low, close, "Title", color)</code></td><td>The same as bars: a line from high to low, a tick left at the open and right at the close. One <code>candles</code> or <code>ohlc</code> a script.</td></tr>
+      <tr><td><code>hline(value, "Title", color, width, style)</code></td><td>A level, dashed unless another style is named; gray unless another colour is.</td></tr>
+      <tr><td><code>overlay(height, gap)</code></td><td>Draws the script in the candle pane, along its foot, on a scale of its own: <code>height</code> percent of the pane tall (10 to 80), the candles kept <code>gap</code> percent above it (0 to 50, 5 unless given). Several stack up from the foot. <code>na</code> for the height leaves it where <code>pane</code> says, so a setting can choose: <code>overlay(place == "Own pane" ? na : 30, 5)</code>.</td></tr>
+      <tr><td><code>title(text)</code></td><td>The script's name in the legend, in place of its name and number settings, written from texts and settings: <code>title("CVD · " + kind + " · " + unit)</code>.</td></tr>
+      <tr><td><code>fill("Upper", "Lower", color)</code></td><td>Shades between two lines drawn above it, named by their titles.</td></tr>
+      <tr><td><code>mark(condition, "Text", above or below, color)</code></td><td>A mark at the bar where the condition is true: below its low (green unless named) or above its high (red unless named). Text up to 12 characters, or none.</td></tr>
+      <tr><td><code>alert(condition, "Text")</code></td><td>An amber mark above each bar where the condition held, and an alert that can be set on the script: see <a href="#alerts">Alerts</a>. The text may be made from values.</td></tr>
+      <tr><td><code>background(color)</code></td><td>Shades the bar's whole height, in its pane; <code>na</code> leaves it.</td></tr>
+      <tr><td><code>barcolor(color)</code></td><td>Colours the bar's candle; <code>na</code> leaves it as it is.</td></tr>
+      <tr><td><code>pane own</code></td><td>Draws the script in a pane of its own below the chart, with its own scale. <code>pane price</code>, the default, draws on the price chart.</td></tr>
+    </table>
+    <div class="note">A colour as solid as can be is shaded lightly in <code>fill</code> and <code>background</code>, so the candles show through; give one an opacity of its own with <code>alpha()</code>. <code>plot(x, "X", color = na)</code> keeps a line's values, for a fill, without drawing it. Up to 32 lines, 16 fills, 16 marks and 4 backgrounds.</div>
+
+    <h2 id="shapes">Lines, labels and boxes</h2>
+<pre><code>state last = na
+ph = pivothigh(5, 5)
+if not isna(ph) {
+  delete(last)
+  last = line(bar - 5, ph, bar + 20, ph, color = red, style = dashed)
+  tag = label(bar - 5, ph, "High\n" + str(ph, decimals), color = red, place = above)
+}</code></pre>
+    <p>Shapes are drawn anywhere — in <code>if</code>, loops and functions — and stay until they are deleted. A shape's <b>x</b> is a bar's place (<code>bar</code>, <code>bar - 5</code>, <code>bar + 10</code> ahead of the newest), its <b>y</b> a price. Each is given back as a number to keep, move or delete it by.</p>
+    <table>
+      <tr><th>Write</th><th>Draws</th></tr>
+      <tr><td><code>line(x1, y1, x2, y2, color, width, style, extend)</code></td><td>A straight line. <code>style</code>: <code>solid dashed dotted</code>. <code>extend</code>: <code>none left right both</code>, on past its points.</td></tr>
+      <tr><td><code>label(x, y, text, color, textcolor, place, size, box)</code></td><td>A text at a point, in a box pointing at it. <code>place</code>: <code>above below left right center</code>; <code>size</code>: <code>tiny small normal large</code>; <code>box = false</code> draws the text alone. Its text may run over several lines.</td></tr>
+      <tr><td><code>box(x1, y1, x2, y2, color, border, width)</code></td><td>A rectangle, filled and outlined.</td></tr>
+      <tr><td><code>delete(id)</code></td><td>Lets one go. <code>na</code>, or one already gone, is left alone.</td></tr>
+      <tr><td><code>set_x1 set_y1 set_x2 set_y2</code> (id, v), <code>set_xy1 set_xy2</code> (id, x, y)</td><td>Moves one end. For a label, <code>set_x set_y set_xy</code>.</td></tr>
+      <tr><td><code>set_text set_color set_textcolor set_width</code></td><td>Changes it.</td></tr>
+      <tr><td><code>get_x1 get_y1 get_x2 get_y2</code> (id), <code>get_text(id)</code></td><td>Reads it back.</td></tr>
+    </table>
+    <p>Up to 500 lines, 500 labels and 200 boxes: past these, the oldest goes as a new one is drawn. A shape reaches 500 bars past the bars at most; one placed further is moved back to there whole, as wide as it was.</p>
+    <p><b>From the right edge.</b> <code>rightedge</code> is the plot's right edge as an x: <code>rightedge - 40</code> is forty bar widths in from it. The chart works it out as it draws, so a shape placed from it stays against the price axis as the chart is zoomed or moved. One end can be on a bar and the other on the edge: <code>line(bar, close, rightedge, close)</code> runs from the bar to the axis.</p>
+<pre><code>// A profile whose rows grow left from the price axis.
+if islast {
+  box(rightedge - 40, high, rightedge, low, color = alpha(blue, 0.3), border = na)
+}</code></pre>
+
+    <h2 id="drawings">Drawing tools</h2>
+<pre><code>lo = lowest(low, 100)
+hi = highest(high, 100)
+if islast {
+  drawing("fib", bar - 100, lo, bar, hi, options = "showPrices=1")
+  drawing("vprofile", bar - 100, hi, bar, lo, options = "rows=40;placement=right")
+  drawing("rect", bar - 30, hi, bar, lo, text = "Range", color = orange, options = "middle=1;fillOn=1;fill=#ff980022")
+  drawing("text", bar + 3, close, text = "Last " + str(close, decimals))
+}</code></pre>
+    <p>Every tool on the drawing rail can be drawn by a script, with the same look and settings as one drawn by hand: <code>drawing(kind, x1, y1, x2, y2, …, text, color, width, style, options)</code>. Its kind comes first, written out in quotes; then its points, an <b>x</b> (a bar's place, or <code>rightedge - n</code>) and a <b>y</b> (a price) each, as many as the kind takes. A script's drawings cannot be selected, moved or saved: they are drawn again each time it runs.</p>
+    <table>
+      <tr><th>Points</th><th>Kinds</th></tr>
+      <tr><td>1</td><td><code>horizontal vertical cross ray text circle markup markdown pricelabel flag pin signpost comment avwap avprofile</code></td></tr>
+      <tr><td>2</td><td><code>trendline rect fib measure disk ellipse regression marker pricenote callout fibtime fibcircles fibfan gannbox gannfan vprofile cyclic timecycles sine</code></td></tr>
+      <tr><td>3</td><td><code>long short channel triangle rotrect arc curve flat disjoint pitchfork schiff mschiff fibext barspattern</code></td></tr>
+      <tr><td>4</td><td><code>dcurve abcd tripattern elliott3 elliottwxy</code></td></tr>
+      <tr><td>5</td><td><code>xabcd cypher</code></td></tr>
+      <tr><td>6</td><td><code>elliott5 elliotttri elliottwxyxz</code></td></tr>
+      <tr><td>7</td><td><code>headshoulders threedrives</code></td></tr>
+      <tr><td>2 to 10</td><td><code>path brush</code></td></tr>
+    </table>
+    <p><code>text</code> is its words (a text, callout, note or comment's; a line's label). <code>color</code>, <code>width</code> and <code>style</code> (<code>solid dashed dotted</code>) are as a line's; left out, the tool's own. <code>options</code> sets anything else the tool's settings have, as <code>key=value</code> pairs joined by <code>;</code>:</p>
+    <table>
+      <tr><th>Tool</th><th>Its <code>text</code></th><th>Its options</th></tr>
+      <tr><td>Every tool</td><td></td><td><code>color width dash</code> (<code>solid dashed dotted</code>) <code>fill</code> a colour, <code>fillOn=1</code> to fill it where the tool fills</td></tr>
+      <tr><td><code>trendline</code></td><td>above its middle</td><td><code>extendLeft=1 extendRight=1 leftArrow=1 rightArrow=1</code>; <code>middle=1</code> a dot at its middle; <code>angle=1</code> its angle; <code>priceLabels=1</code> each end's price; <code>stats=1</code> the change, percent and bars</td></tr>
+      <tr><td><code>horizontal cross vertical</code></td><td>at the plot's left edge, at its price; a horizontal's at the right with <code>labelRight=1</code></td><td><code>priceLabels=1</code> its price, by the price axis; <code>labelRight=1</code></td></tr>
+      <tr><td><code>ray</code></td><td>by its point</td><td><code>priceLabels=1</code> its price</td></tr>
+      <tr><td><code>rect</code></td><td>at the top left</td><td><code>middle=1</code> a dashed line through the middle; <code>extendLeft=1 extendRight=1</code></td></tr>
+      <tr><td><code>text</code></td><td>its words; <code>\n</code> starts a new line</td><td><code>textColor textSize</code> (6 to 40) <code>textBg</code> a colour behind it</td></tr>
+      <tr><td><code>callout pricenote</code></td><td>at the second point</td><td><code>textColor textSize textBg</code></td></tr>
+      <tr><td><code>signpost comment</code></td><td>in its bubble</td><td><code>textColor textBg</code></td></tr>
+      <tr><td><code>markup markdown flag pin</code></td><td>beside it</td><td><code>atBar=1</code>: an arrow under the bar's low, or over its high</td></tr>
+      <tr><td><code>pricelabel</code></td><td>none: it shows its price</td><td></td></tr>
+      <tr><td><code>circle</code></td><td>on it</td><td></td></tr>
+      <tr><td><code>fib fibext</code></td><td>in the middle of its levels; <code>textH textV</code> place it, <code>textOn=0</code> hides it</td><td><code>levels</code> (<code>value,on,color,dash</code> joined by <code>|</code>: <code>levels=0,1|0.618,1,#ff9800|1,1</code>) <code>levelLabels=0 showPrices=0 showLevels=0</code> to hide its labels, prices or ratios; <code>levelsAs=percent reverse=1 logLevels=1</code>; <code>labelH labelV textH</code> (<code>left center right</code>) <code>textV</code> (<code>top middle bottom</code>); <code>trendOn=1 trendWidth trendDash</code> the line between its points</td></tr>
+      <tr><td><code>channel</code></td><td>along it</td><td><code>levels</code> as a fib's (0 and 1 its lines, 0.5 its middle) <code>fillOn=0</code></td></tr>
+      <tr><td><code>regression flat disjoint pitchfork schiff mschiff fibfan gannbox gannfan</code></td><td>along it</td><td><code>fillOn=0</code> to leave it unfilled</td></tr>
+      <tr><td><code>disk ellipse triangle rotrect arc curve dcurve</code></td><td>in its middle</td><td><code>fillOn=0</code> to leave it open</td></tr>
+      <tr><td><code>measure</code></td><td></td><td><code>axis=p</code> its price change alone, <code>axis=t</code> its time alone; left out, both</td></tr>
+      <tr><td><code>long short</code></td><td></td><td>Points: entry, stop, target, each an x and a price. <code>sizeBy=risk</code> (<code>account risk riskUnit=%</code> or <code>riskUnit=cash</code>) or <code>sizeBy=margin</code> (<code>margin leverage</code>); <code>lot qtyDecimals</code>; <code>compact=1 alwaysStats=1</code>; <code>profitFill stopFill profitLine stopLine</code> colours; <code>legs</code> partial exits and adds as <code>kind,price,percent</code> joined by <code>|</code>, the kind <code>t</code> take profit, <code>c</code> cut loss or <code>a</code> add, the percent of the entry's size: <code>legs=t,64000,50|a,60500,25</code></td></tr>
+      <tr><td><code>avwap</code></td><td></td><td><code>source</code> 0 (H+L+C)/3, 1 open, 2 high, 3 low, 4 close, 5 (H+L)/2, 6 (O+H+L+C)/4, 7 (H+L+C+C)/4; <code>bands</code> as <code>levels</code>, three at most, standard deviations or with <code>bandMode=pct</code> percents</td></tr>
+      <tr><td><code>vprofile avprofile</code></td><td></td><td><code>rows</code> (or ticks a row with <code>rowsBy=ticks</code>) <code>volume=total</code> or <code>volume=delta</code> (left out, up and down) <code>valueArea</code> (a percent) <code>profileOn=0</code> to hide its bars <code>profileWidth</code> (a percent) <code>placement=right values=1 valuesColor upColor downColor vaUpColor vaDownColor boxColor scaleLabels=1</code>; lines <code>poc vah val devPoc devVa</code> each as <code>on,color,width,dash</code>: <code>poc=1,#ff0000,2,solid</code></td></tr>
+    </table>
+    <p>A flag is <code>1</code> or <code>0</code>; a colour as in a script, <code>#ff9800</code> or with its opacity <code>#ff980033</code>. A key the tool does not have, or a value it cannot read, is passed over.</p>
+    <p>A drawing's id takes <code>set_text set_color set_width</code> and <code>delete</code>; to move one, delete it and draw it again. Up to 50 drawings: past that, the oldest goes. Profiles and VWAPs read the bars each time the chart is drawn, so keep them few.</p>
+
+    <h2 id="table">The table</h2>
+<pre><code>table("top right")
+averageRange = sma(high - low, 20)
+if islast {
+  cell(0, 0, "Average range", gray)
+  cell(1, 0, str(averageRange, decimals), white, alpha(blue, 0.4))
+}</code></pre>
+    <ul>
+      <li><code>table("top right")</code>, once at the top level, says where the table stands: <code>top middle bottom</code>, then <code>left center right</code>. It may be a choice setting: <code>table(position)</code>.</li>
+      <li><code>cell(column, row, text, color, background)</code> sets one cell, anywhere: columns 0 to 3, rows 0 to 15. Set them on the last bar, with <code>if islast</code>.</li>
+    </ul>
+
+    <h2 id="strategies">Strategies and backtests</h2>
+    <p>A script that gives orders is a strategy, and the chart's <b>Backtest</b> button tests it on the chart's bars, in your browser. Orders are given at a bar's close and filled at the next bar's open: never on the bar that gave them, so a strategy cannot trade on what it has not seen yet.</p>
+<pre><code>input fast = 9 min 2 max 200 "Fast"
+input slow = 21 min 3 max 500 "Slow"
+a = ema(close, fast)
+b = ema(close, slow)
+long(crossover(a, b))
+short(crossunder(a, b))
+stop(inlong ? entryprice * 0.98 : entryprice * 1.02)</code></pre>
+    <ul>
+      <li><code>long(condition)</code> and <code>short(condition)</code> enter at the next open where the condition is true. The other side's entry closes a position and opens the other way. Both on one bar enter nothing.</li>
+      <li><code>long(condition, price)</code> places a limit order for the next bar alone: filled at its price where the bar reaches it, or at the open where the bar opens past it. Give it again on each bar it should stand.</li>
+      <li><code>exit(condition)</code> closes at the next open.</li>
+      <li><code>stop(price)</code> and <code>target(price)</code> guard the position from the next bar on, at the price given on this bar's close; <code>na</code> is none. A stop gapped past fills at the open. Where one bar reached both, its lower-timeframe bars say which came first; where none can be read, the stop is taken as first, and the report counts those bars.</li>
+      <li>Each order is given once, at the top level, as <code>plot</code> is.</li>
+      <li><code>inlong</code>, <code>inshort</code>, <code>entryprice</code> and <code>barsheld</code> read the position after this bar's fills: 1 or 0, the entry's price, and the bars since it, <code>na</code> while flat.</li>
+    </ul>
+    <p>The tester's own settings add the account around it: capital and order size (a share of the equity, a fixed amount, or a share risked at the stop), leverage and liquidation, each exchange's fees, slippage, a stop, target and trailing stop by percent, ATRs or R, the longest a position is held, a perpetual's funding, and the stretch tested. Without a script, its rule builder writes one: pick the conditions from lists, then open it as code to take it further.</p>
+    <p>Its report: the figures (net profit against holding the coin, drawdown, profit factor, Sharpe and more), every trade, the equity and its drawdowns, the months, how the results spread, how far each trade went against it, and the trades drawn again at random a thousand times. The optimizer tries a grid of a script's settings, and can keep part of the bars back to judge its pick on bars it never saw; <b>Markets</b> runs the same strategy on your watchlists' markets. A forward test reports the trades from the moment it starts apart, and a notice can say when a bar closes with an order, while tradoor is open.</p>
+
+    <h2 id="alerts">Alerts</h2>
+    <p>A script that calls <code>alert</code> can be an alert of its own: <b>Alerts → Script</b>, pick the script, its settings, a timeframe and one market or a whole watchlist. At each bar's close the script is run again, and every <code>alert</code> whose condition holds on the bar that just closed sends its text.</p>
+<pre><code>input fast = 9 min 2 max 500 "Fast"
+input slow = 21 min 2 max 1000 "Slow"
+fastLine = ema(close, fast)
+slowLine = ema(close, slow)
+plot(fastLine, "Fast EMA", blue)
+plot(slowLine, "Slow EMA", orange)
+alert(crossover(fastLine, slowLine), "Crossed up at " + str(close))
+alert(crossunder(fastLine, slowLine), "Crossed down at " + str(close))</code></pre>
+    <ul>
+      <li><code>alert(condition, "Text")</code>, at the top level as <code>plot</code> is. The text may be made from values, so it can say the price or a setting: <code>"RSI at " + str(rsi(close, 14), 1)</code>.</li>
+      <li>On the chart, each bar where an alert's condition held gets an amber mark above it, so you see how often it would have fired before you set it. Each <code>alert</code> counts as one of the script's marks.</li>
+      <li>Only closed bars count: an alert is never sent from a bar still forming, so it cannot fire and then un-fire.</li>
+      <li>Signed in, an alert on 15 minutes or longer is weighed on tradoor's server on Binance, Bybit, OKX, Bitget, BingX and Hyperliquid, and reaches Telegram, Discord or a browser notification with tradoor closed. Shorter timeframes and other exchanges are weighed in your browser while tradoor is open; the alert list says which.</li>
+      <li>An alert's script reads its own market alone: one that reads another, as <code>cvd("bybit-perp")</code> does, cannot be set as an alert.</li>
+      <li>On the server a script has a smaller budget for each close: 5 million steps. One that runs past it, or ends in an error, is stopped, and the alert list says why.</li>
+      <li>The built-in <b>EMA Cross</b> and <b>SMA Cross</b> are written this way: open their <b>Source</b> tab to start from one.</li>
+    </ul>
+
+    <h2 id="examples">Examples</h2>
+    <p>The editor's examples are tradoor's built-in indicators written in Frost Script, each giving exactly the built-in's numbers: SMA, EMA, the EMA 12/25 ribbon and EMA 200, Bollinger Bands, Keltner Channels, Ichimoku, RSI, Stochastic RSI, MACD, ATR, VWAP, anchored VWAP, the historical key levels, the swing structure map, trading sessions, moon phases, volume, volume delta and cumulative volume delta, a SuperTrend, and EMA Cross and SMA Cross, whose crosses are alerts; and CVD Aggregated, one coin's CVD on every exchange you tick, which reads the other markets with <code>cvd("bybit-perp")</code>; on-balance volume, <code>cum(sign(change(close)) * volume)</code>; and Net Taker Flow Marks, the bars whose net taker flow ran past a size, a dot larger each time it doubles: <code>delta() * close</code>, with <code>delta("bybit-perp") * close("bybit-perp")</code> to add another exchange's. Open any of them, or any built-in's <b>Source</b> tab, to read it.</p>
+    <h3>SuperTrend, with a mark at each turn</h3>
+<pre><code>input length = 10 min 1 max 1000 "ATR length"
+input mult = 3 min 0.1 max 10 step 0.1 "Multiplier"
+band = mult * atr(length)
+state trend = 1
+state stop = na
+if trend == 1 {
+  stop = isna(stop) ? hl2 - band : max(hl2 - band, stop)
+  if close &lt; stop {
+    trend = -1
+    stop = hl2 + band
+  }
+} else {
+  stop = isna(stop) ? hl2 + band : min(hl2 + band, stop)
+  if close > stop {
+    trend = 1
+    stop = hl2 - band
+  }
+}
+turned = changed(trend)
+plot(stop, "Stop", trend == 1 ? green : red)
+mark(turned and trend == 1, "Buy", below, green)
+mark(turned and trend == -1, "Sell", above, red)</code></pre>
+    <h3>The day's range so far, labelled at its high</h3>
+<pre><code>state dayHigh = na
+state dayLow = na
+state tag = na
+if changed(day) or isna(dayHigh) {
+  dayHigh = high
+  dayLow = low
+} else {
+  dayHigh = max(dayHigh, high)
+  dayLow = min(dayLow, low)
+}
+plot(dayHigh, "Day high", green, 1, steps)
+plot(dayLow, "Day low", red, 1, steps)
+if islast {
+  tag = label(bar, dayHigh, "Range " + str(dayHigh - dayLow, decimals), color = alpha(gray, 0.6), place = above, size = small)
+}</code></pre>
+
+    <h3>Each day's candle against the day before</h3>
+<pre><code>up = high("1D") > high("1D", 1)
+down = low("1D") &lt; low("1D", 1)
+// 1 inside, 2 up, -2 down, 3 outside: live as the day goes on
+kind = isna(high("1D", 1)) ? na : (up and down ? 3 : (up ? 2 : (down ? -2 : 1)))
+plot(high("1D", 1), "Yesterday's high", green, 1, steps)
+plot(low("1D", 1), "Yesterday's low", red, 1, steps)
+mark(changed(kind) and kind == 3, "3", above, orange)</code></pre>
+
+    <h2 id="from-pine">From Pine Script, with an AI</h2>
+    <p>An indicator or a strategy written in Pine Script v6 can be turned into Frost Script by an AI chat — Claude, ChatGPT, Gemini or another. The instructions below teach it the whole language and how each part of Pine Script maps onto it: its arrays, functions, lines, labels, boxes, tables and a strategy's orders included.</p>
+    <ol>
+      <li>Copy the instructions: the button below, or <b>Pine Script → Frost: copy AI instructions</b> in the Frost Script editor.</li>
+      <li>Paste them into the AI chat, and then the Pine Script v6 source of the indicator or strategy.</li>
+      <li>Paste the script it answers with into the editor. It is checked at once: if a line is wrong, give the AI the message and the line, and ask it to put it right.</li>
+      <li>Before you rely on it, put it on a chart beside the original and compare the numbers on a few bars.</li>
+    </ol>
+    <div class="ai">
+      <button type="button" id="ai-copy" disabled>Copy the instructions for an AI</button>
+      <span id="ai-note">An AI that reads links can be given this one: <a href="/frost-script-ai.txt">tradoorterminal.com/frost-script-ai.txt</a></span>
+    </div>
+    <details class="ai-text">
+      <summary>Read the instructions</summary>
+      <pre id="ai-text">Loading…</pre>
+    </details>
+    <div class="note">A strategy's entries, exits, stops and targets become its orders, <code>alert()</code> and <code>alertcondition()</code> become <code>alert</code>, and <code>request.security</code> of another symbol on the chart's timeframe reads that market, and of a higher timeframe its candles, the chart's symbol or another's. What Frost Script has no word for stays behind: a strategy's pyramiding and partial exits, the clock (<code>timenow</code>), polylines, matrices and maps. The AI is told to say what it left out.</div>
+
+    <h2 id="mistakes">Mistakes and messages</h2>
+    <p>A script is checked as it is typed. A mistake says its line and column and what is wrong, and the line's number turns red. Some you will meet:</p>
+    <table>
+      <tr><th>Message</th><th>What to do</th></tr>
+      <tr><td><code>foo is not known here</code></td><td>A name not set anywhere, or spelt differently (capitals count).</td></tr>
+      <tr><td><code>ema(value, length)</code></td><td>The function takes other arguments: here a value and a length.</td></tr>
+      <tr><td><code>a length is a number or a setting</code></td><td>A length cannot change from bar to bar: use a number, a setting, or maths on them.</td></tr>
+      <tr><td><code>… call it outside if, for and while</code></td><td>A function over bars, or a plot, inside a block. Work the value out above the block, and use it inside.</td></tr>
+      <tr><td><code>close is built in</code></td><td>A variable named as a bar value, a colour or a word of the language: pick another. A function's name is free: <code>sum = 0</code> is fine.</td></tr>
+      <tr><td><code>… keeps it nowhere: name it</code></td><td>A line that works out a value and keeps it nowhere.</td></tr>
+      <tr><td><code>two lines are called "A"</code></td><td>Give each line its own title.</td></tr>
+      <tr><td><code>x holds a number: it cannot be set to a text</code></td><td>A variable keeps to the kind it was first set to: give the text another name.</td></tr>
+      <tr><td><code>… is not a place in this list of 3</code></td><td>A list read or set past its end: check its <code>size()</code> first.</td></tr>
+      <tr><td><code>f(…) calls itself</code></td><td>A function cannot call itself: write it as a loop.</td></tr>
+      <tr><td><code>this script takes too long to work out</code></td><td>Loops that together ask too much: fewer, or shorter. See <a href="#limits">Limits</a>.</td></tr>
+    </table>
+    <p>A script that runs into a problem on the chart says so in the chart's legend, beside its name.</p>
+
+    <h2 id="limits">Limits</h2>
+    <p>Every script ends, and quickly. One that asks for more than these stops with a message saying where.</p>
+    <table>
+      <tr><th>Limit</th><th>At most</th></tr>
+      <tr><td>Length of a script</td><td>40,000 characters, 12,000 words and signs</td></tr>
+      <tr><td>Brackets and blocks inside each other</td><td>40 deep</td></tr>
+      <tr><td>Settings · a choice's options</td><td>32 · 16</td></tr>
+      <tr><td>Variables, counting each function call's own</td><td>1,000</td></tr>
+      <tr><td>Functions · lists · a list's values</td><td>64 · 32 · 5,000</td></tr>
+      <tr><td>Lines, histograms and levels · fills · marks · backgrounds</td><td>32 · 16 · 16 · 4</td></tr>
+      <tr><td>Alerts, each counted as a mark · steps an alert's run takes on the server at a close</td><td>8 · 5 million</td></tr>
+      <tr><td>Shapes kept: lines · labels · boxes</td><td>500 · 500 · 200</td></tr>
+      <tr><td>Table</td><td>4 columns, 16 rows</td></tr>
+      <tr><td>A length (sma, ema, highest…)</td><td>5,000</td></tr>
+      <tr><td>Looking back with x[n]</td><td>5,000 bars</td></tr>
+      <tr><td>One loop</td><td>10,000 rounds</td></tr>
+      <tr><td>All the work of one run over the chart</td><td>40 million steps</td></tr>
+      <tr><td>Titles and names · mark text · a text in quotes · a text made</td><td>40 · 12 · 200 · 1,000 characters</td></tr>
+    </table>
+
+    <h2 id="safety">Safety</h2>
+    <p>Frost Script is safe by what it is, not by what it forbids. A script is read and worked out by tradoor's own engine for it, written in Rust. It is never turned into JavaScript or any other code a browser runs.</p>
+    <ul>
+      <li><b>Nothing to reach.</b> The language has no word for the network, storage, your account, your browser, the page or the clock. In the browser it runs in a module that imports nothing at all: it is given candles and gives back numbers and short texts — what to draw, and where.</li>
+      <li><b>It always ends.</b> Every <a href="#limits">limit</a> is held, so a script cannot freeze a chart.</li>
+      <li><b>Checked twice.</b> The server checks a script with the same engine when it is saved; your browser checks it again before it runs.</li>
+      <li><b>Text is text.</b> Titles, labels and mark text are shown as plain text, never as page code.</li>
+      <li><b>Moderated.</b> Scripts are looked after by tradoor's moderator, who can remove one that misleads. A removed script runs for no one, its author is told why, and it can be restored.</li>
+    </ul>
+    <div class="note warn"><b>A script can still be wrong.</b> It cannot harm you, but a script can draw a line that misleads. Read a script before you trade on it, and remember that no indicator knows where price goes next.</div>
+
+    <h2 id="account">Your scripts and your account</h2>
+    <ul>
+      <li>Writing and keeping scripts needs you signed in with Telegram or Discord: Settings, Account. Signed out, you can read the examples and every built-in's source.</li>
+      <li>Your scripts are kept on tradoor's server with your account, so they follow you to every device you sign in on. Up to 100.</li>
+      <li>A script on a chart is part of that chart's layout, with its settings and style, like any indicator.</li>
+      <li>Deleting a script takes it off the charts of the layout you are in, and it draws on no chart anywhere after.</li>
+      <li>A script the moderator removed shows in your list with the reason. It runs for no one and cannot be changed, but you can still read and delete it.</li>
+    </ul>
+
+    <h2 id="community">Public scripts and the Community</h2>
+    <p>The indicator picker has three tabs: <b>Built-in</b>, tradoor's own; <b>Community</b>, the scripts their authors made public; and <b>My scripts</b>. One search runs through all three, and each tab says how many it matches.</p>
+    <ul>
+      <li>A script is <b>private</b> until you make it public: yours alone, on your charts.</li>
+      <li>Set it to <b>Public</b> beside its name in the editor, write its <b>description</b> — what it shows, and how to read it, in 30 characters at least — and save. It is listed in the Community under your <b>username</b>, for anyone to add to a chart, signed in or not, and the chart's legend shows it beside the script's name. A public script must check.</li>
+      <li>Every public script is on the <a href="/community.html">Community showcase</a>, a page of its own with a link for each to share. Its chart there is drawn live by tradoor's engine, on the market and timeframe of the chart you shared it from, with your settings: open the editor from that chart before you save. No picture is kept.</li>
+      <li>Your username is yours to choose, in place of your Telegram or Discord name, so you can stay anonymous: <b>Settings, Account</b>, or the editor the first time you share. It is 3 to 20 letters a to z, digits and <code>_</code>, starting with a letter, and one no one else has. <b>You choose it once</b>: it can never be changed, and stays with your account, so a name on a script always means the same author.</li>
+      <li>A change you save to a public script reaches every chart it is on.</li>
+      <li>Set it back to <b>Private</b>, or delete it, and it leaves the Community and draws on no one else's chart.</li>
+      <li>On a Community script, <b>Copy</b> opens a copy of your own in the editor, to read or to change. Its <b>Source</b> tab shows its text on the chart, too.</li>
+      <li>The moderator can remove a public script that misleads: it then runs for no one, and its author is told why.</li>
+    </ul>
+    <div class="note warn"><b>Read a script before you trade on it.</b> A Community script is someone else's work. It cannot reach your account or your browser, but it can draw a line that misleads.</div>
+
+    <footer>tradoor docs · Frost Script · <a href="/">tradoorterminal.com</a></footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,538 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+/**
+ * Every trading account in this browser, and how to add one: on Hyperliquid or
+ * Lighter, by the owner's wallet approving a key made here, by pasting a key
+ * made on the exchange, or by watching an address. And how the keys are kept:
+ * a passphrase on top of this device's own encryption, a lock after a while
+ * without an order, and a way to remove every key at once.
+ */
+import { createEffect, createSignal, For, type JSX, Show } from 'solid-js';
+import { addWatch, clearPassphrase, connectApiKey, connectHyperliquid, connectLighter, importKey, KEY_DAYS, lock, NETWORKS, remove, removeAll, rename, setGuards, setPassphrase, trade, unlock } from './client';
+import { walletChoices, type WalletChoice } from './wallet';
+import { short } from './format';
+import { EXCHANGES, ExchangeLogo } from '../lib/exchanges';
+import { VenueLogo } from './venue-logo';
+import { API } from './hyperliquid';
+import { ADDABLE, netName, VENUE_INFO, VENUE_LIST, VENUE_NAME, type AccountRef, type Network, type Venue } from './protocol';
+import { LIGHTER, TRADOOR_KEY_INDEX } from './venues/lighter';
+import { tl, tlf } from '../lib/i18n';
+import { Group, Line } from './rows';
+
+const isAddress = (v: string) => /^0x[0-9a-fA-F]{40}$/.test(v.trim());
+
+/** A translated sentence with elements in it, written {0}, {1}… in the catalog. */
+const rich = (s: string, ...parts: JSX.Element[]) => tl(s).split(/(\{\d\})/).map((p) => (/^\{\d\}$/.test(p) ? parts[+p[1]!] : p));
+
+/** Wallet apps with a browser of their own, and the link that opens a page in it. */
+const WALLET_APPS: { name: string; link: (hostPath: string) => string }[] = [
+  { name: 'MetaMask', link: (p) => `https://metamask.app.link/dapp/${p}` },
+  { name: 'Coinbase Wallet', link: (p) => `https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(`https://${p}`)}` },
+  { name: 'Trust Wallet', link: (p) => `https://link.trustwallet.com/open_url?coin_id=60&url=${encodeURIComponent(`https://${p}`)}` },
+];
+
+export function AccountsView(props: { onPick?: (id: string) => void }) {
+  return (
+    <div class="om-connect">
+      <Show when={trade.accounts().length}>
+        <h3>{tl('Accounts')}</h3>
+        <div class="om-accounts">
+          <For each={trade.accounts()}>{(a) => <AccountRow a={a} onPick={props.onPick} />}</For>
+        </div>
+      </Show>
+      <AddAccount />
+      <Vault />
+      <GuardsBox />
+    </div>
+  );
+}
+
+export function AccountRow(props: { a: AccountRef; onPick?: (id: string) => void }) {
+  const a = () => props.a;
+  const [editing, setEditing] = createSignal(false);
+  const [sure, setSure] = createSignal(false);
+  const state = () => trade.states()[a().id];
+  const expires = () => (a().validUntil ? new Date(a().validUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  return (
+    <div class="om-acc">
+      <span class="om-acc-logo">
+        <VenueLogo venue={a().venue} size={28} />
+      </span>
+      <div class="om-acc-main">
+        <div class="om-acc-top">
+          <Show
+            when={editing()}
+            fallback={
+              <button class="om-acc-name" data-tip="Trade with this account" onClick={() => props.onPick?.(a().id)}>
+                {a().label}
+              </button>
+            }
+          >
+            <input class="om-input" value={a().label} maxlength="40" onKeyDown={(e) => e.key === 'Enter' && (rename(a().id, e.currentTarget.value), setEditing(false))} onBlur={(e) => (rename(a().id, e.currentTarget.value), setEditing(false))} ref={(el) => setTimeout(() => el.focus())} />
+          </Show>
+          {a().network === 'testnet' ? <span class="om-testnet">{netName(a().venue, a().network)}</span> : <span class="om-livetag">{tl('Live')}</span>}
+          <Show when={a().mode === 'watch'}>
+            <span class="badge">{tl('watch')}</span>
+          </Show>
+        </div>
+        <div class="om-acc-sub">
+          <span>{VENUE_NAME[a().venue]}</span>
+          <Show when={VENUE_INFO[a().venue].connect === 'wallet'}>
+            <span class="num">
+              {short(a().owner)}
+              {a().accountIndex ? ` #${a().accountIndex}` : ''}
+            </span>
+          </Show>
+          <span>{a().mode === 'watch' ? tl('watch only') : a().venue === 'lighter' ? tlf('API key {0}', a().apiKeyIndex) : expires() ? tlf('key until {0}', expires()) : tl('API key')}</span>
+        </div>
+      </div>
+      <span class="om-acc-val num">{state() ? `$${state()!.value.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : '—'}</span>
+      <div class="om-acc-acts">
+        <Show
+          when={sure()}
+          fallback={
+            <>
+              <button class="tb" onClick={() => setEditing(true)}>
+                {tl('Rename')}
+              </button>
+              <button class="tb" data-tip="Remove the account and its key from this browser" onClick={() => setSure(true)}>
+                {tl('Remove')}
+              </button>
+            </>
+          }
+        >
+          <button class="tb om-kill on" onClick={() => remove(a().id)}>
+            {tl(a().mode === 'trade' ? 'Remove it and its key?' : 'Remove it?')}
+          </button>
+          <button class="tb" onClick={() => setSure(false)}>
+            {tl('No')}
+          </button>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+/** Adding an account: on one exchange when `venue` is given (Settings' second step), else with a choice of both. */
+/** The network the form will add to, told to Settings' heading: real money (live) or a test one, by its name. */
+export type NetTag = { live: boolean; name: string };
+
+/** onDone: called once an account is added, so the page can go back to the list. */
+export function AddAccount(props: { venue?: Venue; onNetwork?: (n: NetTag) => void; onDone?: () => void } = {}) {
+  const [venue, setVenue] = createSignal<Venue>(props.venue ?? 'hyperliquid');
+  const network = (): Network => NETWORKS[0] ?? 'testnet';
+  const [label, setLabel] = createSignal('');
+  const [days, setDays] = createSignal(30);
+  const [keyIndex, setKeyIndex] = createSignal(TRADOOR_KEY_INDEX);
+  const [accountIndex, setAccountIndex] = createSignal('');
+  const [owner, setOwner] = createSignal('');
+  const [key, setKey] = createSignal('');
+  const [watched, setWatched] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal('');
+  const [done, setDone] = createSignal('');
+  /** The wallets found, once "Connect a wallet" asks; null before. */
+  const [choices, setChoices] = createSignal<WalletChoice[] | null>(null);
+  /** A phone with no wallet in its browser: the wallet apps that open this page in theirs. */
+  const [noWallet, setNoWallet] = createSignal(false);
+  const name = () => label().trim() || `${VENUE_NAME[venue()]} ${trade.accounts().filter((a) => a.venue === venue()).length + 1}`;
+  const idx = () => (Number(accountIndex()) > 0 ? Number(accountIndex()) : undefined);
+  const run = async (f: () => Promise<string | null>, ok: string) => {
+    setBusy(true);
+    setError('');
+    setDone('');
+    const no = await f();
+    setBusy(false);
+    if (no) setError(no);
+    else (setDone(ok), setKey(''), setLabel(''), props.onDone?.());
+  };
+  const app = () => (venue() === 'hyperliquid' ? API[network()].app : LIGHTER[network()].app);
+  createEffect(() => VENUE_INFO[venue()].connect === 'wallet' && props.onNetwork?.({ live: network() === 'mainnet', name: network() === 'mainnet' ? tl('Live') : 'Testnet' }));
+  return (
+    <section class="om-add">
+      <Show when={!props.venue}>
+        <h3>
+          {tl('Add an account')} <span class="om-testnet">Testnet</span>
+        </h3>
+      </Show>
+      <Show when={VENUE_INFO[venue()].connect === 'wallet'}>
+        <p class="om-testnote">{tl('Testnet only for now: test money, nothing real. As many accounts as you like, each with its own key.')}</p>
+      </Show>
+      <Show when={!props.venue}>
+        <div class="om-seg" role="radiogroup" aria-label={tl('Exchange')}>
+          <For each={ADDABLE}>
+            {(v) => (
+              <button classList={{ on: venue() === v }} onClick={() => setVenue(v)}>
+                {VENUE_NAME[v]}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={VENUE_INFO[venue()].connect === 'wallet'} fallback={<ApiKeyAccount venue={venue()} onNetwork={props.onNetwork} onDone={props.onDone} />}>
+      <label class="om-field">
+        <span>{tl('Name')}</span>
+        <input class="om-input" placeholder={name()} maxlength="40" value={label()} onInput={(e) => setLabel(e.currentTarget.value)} />
+      </label>
+      <Show when={venue() === 'lighter'}>
+        <label class="om-field" data-tip="The API key's place on the account, 4 to 254. tradoor takes its own so it replaces no other app's key">
+          <span>{tl('Key index')}</span>
+          <input class="om-input num" type="number" min="4" max="254" value={keyIndex()} onInput={(e) => setKeyIndex(Math.min(254, Math.max(4, Number(e.currentTarget.value) || TRADOOR_KEY_INDEX)))} />
+        </label>
+        <label class="om-field" data-tip="Blank for the main account; a sub-account's index for that one">
+          <span>{tl('Account #')}</span>
+          <input class="om-input num" inputmode="numeric" placeholder={tl('main account')} value={accountIndex()} onInput={(e) => setAccountIndex(e.currentTarget.value)} />
+        </label>
+      </Show>
+      <div class="om-row">
+        <button
+          class="om-primary"
+          disabled={busy()}
+          onClick={async () => {
+            setError('');
+            const found = await walletChoices();
+            if (!found.length) {
+              // A phone's browser has no wallet: the wallet app's own browser does, opened here.
+              if (matchMedia('(pointer: coarse)').matches) return setNoWallet(true);
+              return setError('No browser wallet found: install MetaMask, Phantom or Rabby, or paste a key below');
+            }
+            setChoices(found);
+          }}
+        >
+          {tl('Connect a wallet')}
+        </button>
+        <Show when={venue() === 'hyperliquid'}>
+          <select data-tip="How long the trading key is approved for; connect again to renew it" value={days()} onChange={(e) => setDays(Number(e.currentTarget.value))}>
+            <For each={KEY_DAYS}>{(d) => <option value={d}>{tlf('{0} days', d)}</option>}</For>
+          </select>
+        </Show>
+      </div>
+      <Show when={noWallet()}>
+        <div class="om-wallets" role="list" aria-label={tl('Open in a wallet app')}>
+          <span class="dim">{tl("This browser has no wallet. Open tradoor in your wallet app's browser, then connect there:")}</span>
+          <For each={WALLET_APPS}>
+            {(w) => (
+              <a class="om-wallet" href={w.link(location.host + location.pathname)} rel="noopener">
+                <span>{w.name}</span>
+              </a>
+            )}
+          </For>
+          <button class="tb" onClick={() => setNoWallet(false)}>
+            <span>{tl('Cancel')}</span>
+          </button>
+        </div>
+      </Show>
+      <Show when={choices()}>
+        {(list) => (
+          <div class="om-wallets" role="list" aria-label={tl('Wallets in this browser')}>
+            <span class="dim">{tl('Which wallet?')}</span>
+            <For each={list()}>
+              {(w) => (
+                <button
+                  class="om-wallet"
+                  disabled={busy()}
+                  onClick={() => {
+                    setChoices(null);
+                    void run(() => (venue() === 'hyperliquid' ? connectHyperliquid(network(), days(), name(), w.id) : connectLighter(network(), name(), keyIndex(), idx(), w.id)), `Connected with ${w.name}`);
+                  }}
+                >
+                  <Show when={w.icon} fallback={<span class="om-wallet-blank" />}>
+                    <img src={w.icon} alt="" width="20" height="20" />
+                  </Show>
+                  {w.name}
+                </button>
+              )}
+            </For>
+            <button class="tb" onClick={() => setChoices(null)}>
+              {tl('Cancel')}
+            </button>
+          </div>
+        )}
+      </Show>
+      <p class="dim om-note">
+        {venue() === 'hyperliquid'
+          ? tl('Your wallet signs once to approve a key made here: it places and cancels orders, it cannot withdraw. Nothing is moved.')
+          : tl("Your wallet signs once to register an API key made here. Lighter lets an API key withdraw only back to your own address, and tradoor's signer cannot sign a withdrawal or transfer at all. Nothing is moved.")}
+      </p>
+      <details>
+        <summary>{tlf('Paste a key made on {0}', VENUE_NAME[venue()])}</summary>
+        <p class="dim om-note">
+          {rich(
+            "From {0}: your account's address and the {1}.",
+            <a href={`${app()}${venue() === 'hyperliquid' ? '/API' : '/apikeys'}`} target="_blank" rel="noopener">
+              {tlf("{0}'s API page", VENUE_NAME[venue()])}
+            </a>,
+            tl(venue() === 'hyperliquid' ? "API wallet's private key" : "API key's private key, at the key index above"),
+          )}
+        </p>
+        <input class="om-input num" placeholder={tl('Account address, 0x…')} value={owner()} onInput={(e) => setOwner(e.currentTarget.value)} />
+        <input class="om-input num" type="password" autocomplete="off" placeholder={tl('Private key')} value={key()} onInput={(e) => setKey(e.currentTarget.value)} />
+        <button class="dbtn" disabled={busy() || !isAddress(owner()) || key().length < 64} onClick={() => void run(() => importKey({ venue: venue(), network: network(), owner: owner(), label: name(), key: key(), accountIndex: idx(), apiKeyIndex: keyIndex() }), 'Key connected')}>
+          {tl('Connect the key')}
+        </button>
+      </details>
+      <details>
+        <summary>{tl('Watch an address')}</summary>
+        <p class="dim om-note">{tlf('Its positions and fills, read only{0}.', tl(venue() === 'lighter' ? ' (Lighter shows orders to a key only)' : ', and its orders'))}</p>
+        <input class="om-input num" placeholder={tl('Address, 0x…')} value={watched()} onInput={(e) => setWatched(e.currentTarget.value)} />
+        <button class="dbtn" disabled={busy() || !isAddress(watched())} onClick={() => void run(() => addWatch({ venue: venue(), network: network(), owner: watched(), label: name(), accountIndex: idx() }), 'Watching')}>
+          {tl('Watch')}
+        </button>
+      </details>
+      <Show when={error()}>
+        <p class="warn om-note">▲ {error()}</p>
+      </Show>
+      <Show when={done()}>
+        <p class="dim om-note">✓ {done()}</p>
+      </Show>
+      </Show>
+    </section>
+  );
+}
+
+/** Where each API-key exchange makes its keys, and what the key must be allowed. */
+const KEY_PAGE: Partial<Record<Venue, { url: string; needs: string }>> = {
+  bitget: { url: 'https://www.bitget.com/account/newapi', needs: 'Make it on a unified trading account (UTA), with Futures orders, holdings and UTA management read-write, and withdrawals off.' },
+  gate: { url: 'https://www.gate.com/myaccount/apikeys', needs: 'Give it Perpetual Futures read and trade, and nothing for withdrawals.' },
+};
+
+/** An account added with an exchange's own API key, its secret and (Bitget's) passphrase. */
+function ApiKeyAccount(props: { venue: Venue; onNetwork?: (n: NetTag) => void; onDone?: () => void }) {
+  const info = () => VENUE_INFO[props.venue];
+  const [network, setNetwork] = createSignal<Network>(info().networks[0] ?? 'testnet');
+  createEffect(() => props.onNetwork?.({ live: network() !== 'testnet', name: network() === 'testnet' ? tl(info().test) : tl('Live') }));
+  const [label, setLabel] = createSignal('');
+  const [apiKey, setApiKey] = createSignal('');
+  const [secret, setSecret] = createSignal('');
+  const [passphrase, setPassphrase] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal('');
+  const [done, setDone] = createSignal('');
+  const name = () => label().trim() || `${info().name} ${trade.accounts().filter((a) => a.venue === props.venue).length + 1}`;
+  const page = () => KEY_PAGE[props.venue];
+  const connect = async () => {
+    setBusy(true);
+    setError('');
+    setDone('');
+    const no = await connectApiKey({ venue: props.venue, network: network(), label: name(), apiKey: apiKey(), secret: secret(), passphrase: passphrase() });
+    setBusy(false);
+    if (no) return setError(no);
+    setDone('Key connected');
+    setSecret('');
+    setPassphrase('');
+    setApiKey('');
+    setLabel('');
+    props.onDone?.();
+  };
+  return (
+    <>
+      <Show when={info().networks.length > 1}>
+        <div class="om-seg" role="radiogroup" aria-label={tl('Network')}>
+          <For each={info().networks}>
+            {(n) => (
+              <button classList={{ on: network() === n }} onClick={() => setNetwork(n)}>
+                {n === 'testnet' ? tl(info().test) : tl('Live')}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      {/* In Settings the heading carries it, as a tag by the exchange's name. */}
+      <Show when={!props.onNetwork}>
+        <p class="om-testnote">{network() === 'testnet' ? tlf('{0}: test money, nothing real.', tl(info().test)) : tl('Live: real money and real orders.')}</p>
+      </Show>
+      <label class="om-field">
+        <span>{tl('Name')}</span>
+        <input class="om-input" placeholder={name()} maxlength="40" value={label()} onInput={(e) => setLabel(e.currentTarget.value)} />
+      </label>
+      <Show when={page()}>
+        {(p) => (
+          <p class="dim om-note">
+            {rich(
+              'From {0}: {1}',
+              <a href={p().url} target="_blank" rel="noopener">
+                {tlf("{0}'s API page", info().name)}
+              </a>,
+              tl(p().needs),
+            )}
+          </p>
+        )}
+      </Show>
+      <input class="om-input num" autocomplete="off" placeholder={tl('API key')} value={apiKey()} onInput={(e) => setApiKey(e.currentTarget.value)} />
+      <input class="om-input num" type="password" autocomplete="off" placeholder={tl('Secret key')} value={secret()} onInput={(e) => setSecret(e.currentTarget.value)} />
+      <Show when={info().passphrase}>
+        <input class="om-input num" type="password" autocomplete="off" placeholder={tl('Passphrase')} value={passphrase()} onInput={(e) => setPassphrase(e.currentTarget.value)} />
+      </Show>
+      <button class="om-primary" disabled={busy() || !apiKey().trim() || !secret().trim() || (!!info().passphrase && !passphrase())} onClick={() => void connect()}>
+        {busy() ? tl('Checking the key…') : tl('Connect the key')}
+      </button>
+      <p class="dim om-note">{tl('The key is kept in this browser, sealed, and never sent to tradoor. tradoor places, changes and cancels orders with it, and has no way to move funds.')}</p>
+      <Show when={error()}>
+        <p class="warn om-note">▲ {error()}</p>
+      </Show>
+      <Show when={done()}>
+        <p class="dim om-note">✓ {done()}</p>
+      </Show>
+    </>
+  );
+}
+
+export function Vault() {
+  const v = trade.vault;
+  const [pass, setPass] = createSignal('');
+  const [again, setAgain] = createSignal('');
+  const [minutes, setMinutes] = createSignal(15);
+  const [error, setError] = createSignal('');
+  const [sureAll, setSureAll] = createSignal(false);
+  const act = async (f: () => Promise<string | null>) => {
+    setError('');
+    const no = await f();
+    if (no) setError(no);
+    else (setPass(''), setAgain(''));
+  };
+  return (
+    <div class="om-set">
+      <Group title="How the keys are kept">
+      <Line title="In this browser only" desc="Every API key and wallet key stays in this browser. tradoor's server never receives one and has no way to. Each is kept under layers of encryption:" stack>
+      <ol class="om-layers">
+        <li class="on">
+          <b>{tl('Its own key')}</b> — {tl('AES-256-GCM, made for that key alone')}
+        </li>
+        <li class="on">
+          <b>{tl("This browser's key")}</b> — {tl('AES-256-GCM that cannot leave this browser: copied elsewhere, the keys are unreadable')}
+        </li>
+        <li classList={{ on: v().kind === 'passphrase' }}>
+          <b>{tl('Your passphrase')}</b> — {tl('PBKDF2-SHA-256, 600,000 rounds')}{tl(v().kind === 'passphrase' ? (v().locked ? ' · locked' : ' · unlocked') : ' · add one below for the third layer')}
+        </li>
+      </ol>
+      </Line>
+      </Group>
+      <Group
+        title="Passphrase · the third layer"
+        aside={
+          <span class="om-chip" classList={{ on: v().kind === 'passphrase' && !v().locked, lock: v().kind === 'passphrase' && v().locked }}>
+            {v().kind !== 'passphrase' ? tl('Off') : v().locked ? tl('Locked') : tl('On · unlocked')}
+          </span>
+        }
+      >
+      <div class="om-pass" classList={{ on: v().kind === 'passphrase' }}>
+        <Show
+          when={v().kind === 'passphrase' && v().locked}
+          fallback={
+            <>
+              <p class="dim om-note">
+                {v().kind === 'passphrase'
+                  ? tl('Change it, lock the keys now, or take it off.')
+                  : tl('Asked once a session before the first order: nothing trades from this browser without it, even with the browser’s files copied. Forgotten, it cannot be recovered — the accounts are then removed and connected again.')}
+              </p>
+              <label class="om-pfield">
+                <span>{v().kind === 'passphrase' ? tl('New passphrase') : tl('Passphrase')}</span>
+                <input class="om-input" type="password" autocomplete="new-password" placeholder={tl('8 characters at least')} value={pass()} onInput={(e) => setPass(e.currentTarget.value)} />
+              </label>
+              <label class="om-pfield">
+                <span>{tl('Repeat it')}</span>
+                <input class="om-input" type="password" autocomplete="new-password" placeholder={tl('The same again')} value={again()} onInput={(e) => setAgain(e.currentTarget.value)} />
+              </label>
+              <p class="om-pcheck">
+                <span classList={{ ok: pass().length >= 8 }}>{pass().length >= 8 ? '✓' : '○'} {tl('8 characters or more')}</span>
+                <span classList={{ ok: pass().length > 0 && pass() === again() }}>{pass().length > 0 && pass() === again() ? '✓' : '○'} {tl('Both the same')}</span>
+              </p>
+              <div class="om-pfield">
+                <span>{tl('Lock after')}</span>
+                <div class="om-seg om-seg-sm" role="radiogroup" aria-label={tl('Lock after')}>
+                  <For each={[0, 5, 15, 30, 60]}>
+                    {(m) => (
+                      <button role="radio" aria-checked={minutes() === m} classList={{ on: minutes() === m }} onClick={() => setMinutes(m)}>
+                        {m === 0 ? tl('Never') : `${m} min`}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
+              <div class="om-pactions">
+                <button class="dbtn primary" disabled={pass().length < 8 || pass() !== again()} onClick={() => void act(() => setPassphrase(pass(), minutes()))}>
+                  {v().kind === 'passphrase' ? tl('Change the passphrase') : tl('Turn on the third layer')}
+                </button>
+                <Show when={v().kind === 'passphrase'}>
+                  <button class="tb" onClick={() => void act(lock)}>
+                    {tl('Lock now')}
+                  </button>
+                  <button class="tb" onClick={() => void act(clearPassphrase)}>
+                    {tl('Take it off')}
+                  </button>
+                </Show>
+              </div>
+            </>
+          }
+        >
+          <p class="dim om-note">{tl('The keys are locked. The passphrase opens them for this session.')}</p>
+          <div class="om-pactions">
+            <input class="om-input" type="password" placeholder={tl('Passphrase')} value={pass()} onInput={(e) => setPass(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && void act(() => unlock(pass()))} />
+            <button class="dbtn primary" onClick={() => void act(() => unlock(pass()))}>
+              {tl('Unlock')}
+            </button>
+          </div>
+        </Show>
+      </div>
+      </Group>
+      <details class="om-verify">
+        <summary>{tl('Check it yourself')}</summary>
+        <ol>
+          <li>
+            {rich('Press {0}, open {1}, then {2}.', <kbd>F12</kbd>, <b>Application</b>, <b>IndexedDB → tradoor-trade</b>)}
+          </li>
+          <li>
+            {rich('{0} holds each key as encrypted bytes only: {1} the key under its own key, {2} that one under this browser’s{3}.', <b>secrets</b>, <code>inner</code>, <code>key</code>, v().kind === 'passphrase' ? tl(' and your passphrase') : '')}
+          </li>
+          <li>
+            {rich('{0} holds this browser’s key as a locked {1}: not even DevTools can show its bytes.', <b>wrap</b>, <code>CryptoKey</code>)}
+          </li>
+          <li>{tl('Nothing of it is on tradoor’s server: the Network tab shows the keys never sent, only signed orders to the exchange.')}</li>
+        </ol>
+        <p class="warn">{rich('Delete nothing there: without {0}, every key kept here is gone for good. Remove accounts from this page instead.', <b>wrap</b>)}</p>
+      </details>
+      <Show when={error()}>
+        <p class="warn om-note">▲ {error()}</p>
+      </Show>
+      <Show when={trade.accounts().length}>
+        <Group title="Remove everything">
+          <Line title="Every account and key" desc="Taken out of this browser at once. It cannot be undone: the accounts are then connected again.">
+            <Show
+              when={sureAll()}
+              fallback={
+                <button class="tb danger" onClick={() => setSureAll(true)}>
+                  {tl('Remove all')}
+                </button>
+              }
+            >
+              <button class="tb om-kill on" onClick={() => (removeAll(), setSureAll(false))}>
+                {tlf('Remove all {0}? It cannot be undone', trade.accounts().length)}
+              </button>
+              <button class="tb" onClick={() => setSureAll(false)}>
+                {tl('No')}
+              </button>
+            </Show>
+          </Line>
+        </Group>
+      </Show>
+    </div>
+  );
+}
+
+export function GuardsBox() {
+  const g = trade.guards;
+  const field = (label: string, tip: string, value: number, set: (v: number) => void, unit: string) => (
+    <Line title={label} desc={tip}>
+      <input class="om-input num" type="number" min="0" step="any" aria-label={tl(label)} value={value} onChange={(e) => Number(e.currentTarget.value) >= 0 && set(Number(e.currentTarget.value))} />
+      <span class="unit">{tl(unit)}</span>
+    </Line>
+  );
+  return (
+    <div class="om-set">
+      <Group title="Guards on every order">
+        {field('At most', 'The most one order may be worth; 0 for no limit.', g().maxUsd, (v) => setGuards({ ...g(), maxUsd: v }), 'USD')}
+        {field('Price band', 'A limit this far past the best price is refused: a slip of the finger.', +(g().band * 100).toFixed(2), (v) => setGuards({ ...g(), band: v / 100 }), '%')}
+        {field('Slippage', 'The worst a market order may fill at, past the best price.', +(g().slippage * 100).toFixed(2), (v) => setGuards({ ...g(), slippage: Math.min(v, 50) / 100 }), '%')}
+      </Group>
+    </div>
+  );
+}

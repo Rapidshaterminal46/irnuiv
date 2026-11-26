@@ -1,0 +1,459 @@
+<!-- 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Tradoor Terminal status</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/moved.js"></script>
+<style>
+  :root { --bg: #070907; --surface: #0d100e; --border: #232823; --text: #dfe6e0; --muted: #868c87; --dim: #565c57; --bull: #aafd35; --bear: #ff4d5f; --warn: #ffc247; --font: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 var(--font); }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  header b { color: var(--bull); letter-spacing: .16em; }
+  header .spacer { flex: 1; }
+  header .when { letter-spacing: 0; text-transform: none; }
+  button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--border); padding: 14px 16px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 10px; color: var(--muted); font-size: 10.5px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; }
+  .big { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .big .n { color: var(--bull); font-size: 56px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .big .of { color: var(--muted); }
+  .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; margin-top: 12px; }
+  .rows div span { display: block; color: var(--dim); font-size: 10.5px; }
+  .rows div b { font-weight: 400; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 620px) { .two { grid-template-columns: 1fr; } .big .n { font-size: 44px; } }
+  .two .card { margin-bottom: 0; }
+  .two .rows { grid-template-columns: 1fr 1fr; margin-top: 0; }
+  .ok { color: var(--bull); } .bad { color: var(--bear); } .warn { color: var(--warn); }
+  .stale main > section { opacity: .45; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); padding: 6px 10px; min-width: 0; flex: 1 1 260px; }
+  input:focus { outline: none; border-color: var(--bull); }
+  .note { color: var(--muted); margin: 10px 0 0; }
+  .note.bad { color: var(--bear); }
+  .two + .card { margin-top: 12px; }
+  .bar { flex-wrap: wrap; }
+  svg.ice { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.29em; margin-right: 0.4em; fill: none; stroke: #8fd3ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .bar { display: flex; gap: 6px; align-items: center; margin: 14px 0 8px; }
+  .bar #fx-find { flex: 1 1 160px; min-width: 0; padding: 5px 10px; }
+  .an-form { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+  .an-form input, .an-form textarea, .an-form select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); padding: 6px 10px; min-width: 0; }
+  .an-form textarea { resize: vertical; }
+  /* The page's inputs grow along a row; down this column they keep their own height. */
+  .an-form > input, .an-form > textarea { flex: none; width: 100%; }
+  .an-form #an-link, .an-form #an-image { flex: 1 1 220px; }
+  .an-form .bar { margin: 0; }
+  .an-form button.go { border-color: var(--bull); color: var(--bull); }
+  #an-state { letter-spacing: 0; text-transform: none; }
+  .fold { margin-top: 14px; }
+  .fold > summary { cursor: pointer; color: var(--muted); list-style: none; padding: 6px 0; border-top: 1px solid var(--border); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::before { content: '▸ '; color: var(--dim); }
+  .fold[open] > summary::before { content: '▾ '; }
+  .fold > summary:hover { color: var(--text); }
+  .list .script[hidden] { display: none; }
+  .bar button.on { border-color: var(--bull); color: var(--bull); }
+  .list .script { border-top: 1px solid var(--border); padding: 8px 0; }
+  .list .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .list .name { font-weight: 700; }
+  .list .meta { color: var(--dim); font-size: 11px; }
+  .list .pub { color: #8fd3ff; font-size: 11px; }
+  .list .about { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; white-space: pre-line; max-width: 80ch; }
+  .list .gone { color: var(--bear); font-size: 11px; }
+  .list .flags { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 0; }
+  .list .flag { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 7px; border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent); border-radius: 3px; background: color-mix(in oklab, var(--warn) 8%, transparent); font-size: 11px; line-height: 1; }
+  .list .flag b, .list .flag span { text-box: trim-both cap alphabetic; }
+  .list .flag b { color: var(--warn); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  .list .flag span { min-width: 0; color: var(--muted); overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; white-space: nowrap; }
+  .list .acts { display: flex; gap: 6px; margin-left: auto; }
+  .list .acts button { padding: 3px 9px; font-size: 11px; }
+  .list .acts .danger { color: var(--bear); }
+  .list pre { margin: 8px 0 0; padding: 8px 10px; max-height: 360px; overflow: auto; background: var(--bg); border: 1px solid var(--border); font: 11.5px/1.55 var(--font); white-space: pre; }
+  .list .empty { color: var(--dim); padding: 8px 0; }
+  .tabs { display: flex; gap: 0; margin: 0 0 12px; border-bottom: 1px solid var(--border); }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 8px 14px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; font-size: 11px; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.on { color: var(--bull); border-bottom-color: var(--bull); }
+  .subtabs { display: flex; gap: 6px; margin: 0 0 10px; }
+  .subtabs button.on { border-color: var(--bull); color: var(--bull); }
+  .graph { margin-top: 14px; }
+  .graph svg { display: block; width: 100%; height: 150px; overflow: visible; }
+  .graph .grid { stroke: var(--border); stroke-width: 1; }
+  .graph .line { fill: none; stroke: var(--bull); stroke-width: 1.6; stroke-linejoin: round; }
+  .graph .area { fill: var(--bull); opacity: .08; }
+  .graph text { fill: var(--dim); font: 10px var(--font); }
+  .graph .dot { fill: var(--bull); }
+  .graph .tip { color: var(--muted); font-size: 11px; min-height: 1.5em; margin-top: 4px; }
+  table.days { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.days th { color: var(--dim); font-weight: 400; font-size: 10.5px; text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+  table.days td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+  table.days th:first-child, table.days td:first-child { text-align: left; padding-left: 0; }
+  table.days .zero { color: var(--dim); }
+  .list .mistake { color: var(--bear); font-size: 11px; }
+  .pr-card { display: flex; gap: 12px; border-top: 1px solid var(--border); padding: 10px 0; }
+  .pr-card img, .pr-card .noimg { flex: none; width: 72px; height: 72px; object-fit: cover; object-position: top; background: var(--bg); border: 1px solid var(--border); }
+  .pr-card .noimg { display: grid; place-items: center; color: var(--dim); font-size: 10px; }
+  .pr-card .what { flex: 1; min-width: 0; }
+  .pr-card .about { -webkit-line-clamp: 3; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .pr-card .place { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 28px; }
+  .pr-card .place b { color: var(--bull); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .pr-card .place button { width: 28px; padding: 2px 0; font-size: 11px; line-height: 1.2; }
+  .pr-card .place button:disabled { opacity: .3; cursor: default; }
+  .an-form #pr-wait { flex: none; width: 4.5em; }
+  .pr-card .nums { color: var(--muted); font-size: 11px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .an-form label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+  .an-form label input[type=datetime-local] { flex: 1 1 auto; }
+  .an-form input[type=checkbox] { flex: none; }
+  #pr-preview { max-width: 160px; max-height: 160px; object-fit: contain; border: 1px solid var(--border); }
+  /* A phone: the tabs scroll sideways, rows stack, every control a thumb's width. */
+  @media (max-width: 620px) {
+    main { padding: 12px 10px 32px; }
+    header { flex-wrap: wrap; gap: 8px; }
+    .card { padding: 12px; }
+    .tabs { overflow-x: auto; scrollbar-width: none; }
+    .tabs button { flex: none; padding: 10px 12px; }
+    .rows { grid-template-columns: 1fr 1fr; }
+    button, select { min-height: 36px; }
+    input, select, textarea { font-size: 16px; }
+    .bar { flex-wrap: wrap; }
+    .bar > input, .bar > select, .bar > label { flex: 1 1 100%; }
+    .bar #fx-find { flex: 1 1 100%; }
+    .list .acts { margin-left: 0; width: 100%; flex-wrap: wrap; }
+    .list .acts button { flex: 1; min-height: 34px; }
+    .list pre { max-height: 50vh; }
+    .pr-card { gap: 8px; }
+    .pr-card img, .pr-card .noimg { width: 56px; height: 56px; }
+    .pr-card .place button { min-height: 30px; }
+    table.days { display: block; overflow-x: auto; white-space: nowrap; }
+    table.days th, table.days td { padding: 4px 6px; }
+    #pr-preview { max-width: 120px; max-height: 120px; }
+  }
+  /* The order system: real money beside test money, then each exchange, then each day. */
+  .tc-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+  .tc-range button { padding: 3px 10px; font-size: 11px; }
+  .tc-range button.on { border-color: var(--bull); color: var(--bull); }
+  .tc-range label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .tc-range input[type=date] { font: inherit; font-size: 11px; color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 2px 6px; color-scheme: dark; }
+  .tc-span { color: var(--dim); font-size: 11px; margin-left: 6px; }
+  .tc-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tc-side { padding: 12px 14px; border: 1px solid var(--border); background: var(--bg); }
+  .tc-side.real { border-color: color-mix(in oklab, var(--bull) 30%, var(--border)); }
+  .tc-side h3 { margin: 0 0 12px; font-size: 11px; font-weight: 400; }
+  .tc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  .tc-stats span { display: block; color: var(--muted); font-size: 11px; }
+  .tc-stats b { display: block; margin-top: 2px; font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tc-side.real .tc-stats b { color: var(--bull); }
+  .tc-side.test .tc-stats b { color: var(--text); }
+  .tc-stats b.none { color: var(--dim) !important; }
+  .tc-stats small { display: block; color: var(--dim); font-size: 11px; min-height: 1.5em; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid; border-radius: 10px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+  .tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .tag.real { color: var(--bull); border-color: color-mix(in oklab, var(--bull) 40%, transparent); background: color-mix(in oklab, var(--bull) 10%, transparent); }
+  .tag.test { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 40%, transparent); background: color-mix(in oklab, var(--warn) 8%, transparent); }
+  .tc-table td, .tc-table th { padding-top: 8px; padding-bottom: 8px; white-space: nowrap; }
+  .tc-table .ex { display: inline-flex; align-items: center; gap: 8px; }
+  .tc-table td.left, .tc-table th.left { text-align: left; }
+  .tc-table .tag { font-size: 9px; padding: 1px 6px; }
+  .tc-table .sub { color: var(--dim); font-size: 11px; }
+  .tc-bar { width: 120px; padding-left: 12px !important; }
+  .tc-bar i { display: block; height: 8px; min-width: 2px; background: color-mix(in oklab, var(--bull) 55%, transparent); }
+  .tc-bar i.test { background: color-mix(in oklab, var(--warn) 50%, transparent); }
+  @media (max-width: 620px) { .tc-split { grid-template-columns: 1fr; } .tc-bar { width: 60px; } .tc-stats b { font-size: 20px; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <b>tradoor</b> status
+    <span class="spacer"></span>
+    <span class="when" id="when"></span>
+    <button type="button" id="lock" hidden>Lock</button>
+  </header>
+
+  <div class="card" id="gate" hidden>
+    <h2>Admin key</h2>
+    <form id="form" autocomplete="on" hidden>
+      <input type="text" name="username" value="tradoor-admin" autocomplete="username" hidden>
+      <input type="password" id="key" name="password" autocomplete="current-password" placeholder="TRADOOR_ADMIN_KEY" spellcheck="false" required>
+      <button type="submit">Open</button>
+    </form>
+    <p class="note" id="gate-note">Checking this browser's account…</p>
+  </div>
+
+  <section id="view" hidden>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="dashboard" class="on">Dashboard</button>
+      <button type="button" role="tab" data-tab="scripts">Frost Script</button>
+      <button type="button" role="tab" data-tab="alerts">Alerts</button>
+      <button type="button" role="tab" data-tab="messenger">Messenger</button>
+      <button type="button" role="tab" data-tab="sponsors">Sponsors</button>
+      <button type="button" role="tab" data-tab="trading">Trading</button>
+    </nav>
+    <div class="tab" id="tab-dashboard">
+    <div class="card">
+      <h2>On screen now</h2>
+      <div class="big"><span class="n" id="online">–</span><span class="of" id="online-of"></span></div>
+      <div class="rows">
+        <div><span>last 15 minutes</span><b id="recent">–</b></div>
+        <div><span>visitors today, UTC</span><b id="today">–</b></div>
+        <div><span>peak today</span><b id="peak">–</b></div>
+      </div>
+      <div class="graph">
+        <svg id="graph" viewBox="0 0 700 150" preserveAspectRatio="none" aria-label="On screen over the last 24 hours"></svg>
+        <div class="tip" id="graph-tip">The most on screen at once in each five minutes, the last 24 hours.</div>
+      </div>
+    </div>
+    <div class="two">
+      <div class="card">
+        <h2>Telegram <span id="bot"></span></h2>
+        <div class="rows">
+          <div><span>accounts</span><b id="accounts">–</b></div>
+          <div><span>new today</span><b id="new-today">–</b></div>
+          <div><span>seen in 24 h</span><b id="seen">–</b></div>
+          <div><span>alert chats</span><b id="chats">–</b></div>
+          <div><span>alerts active</span><b id="alerts-active">–</b></div>
+          <div><span>alerts sent · today</span><b id="alerts-sent">–</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Discord <span id="dc-bot"></span></h2>
+        <div class="rows">
+          <div><span>accounts · browsers</span><b id="dc-accounts">–</b></div>
+          <div><span>sign-in keys</span><b id="dc-signins">–</b></div>
+          <div><span>turned on</span><b id="dc-on">–</b></div>
+          <div><span>new today</span><b id="dc-new">–</b></div>
+          <div><span>sent · today</span><b id="dc-sent">–</b></div>
+          <div><span>refused today</span><b id="dc-failed">–</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Web push <span id="wp-state"></span></h2>
+        <div class="rows">
+          <div><span>devices · browsers</span><b id="wp-devices">–</b></div>
+          <div><span>iPhone · Android · desktop</span><b id="wp-kinds">–</b></div>
+          <div><span>turned on</span><b id="wp-on">–</b></div>
+          <div><span>new today</span><b id="wp-new">–</b></div>
+          <div><span>sent · today</span><b id="wp-sent">–</b></div>
+          <div><span>refused · expired today</span><b id="wp-failed">–</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Server <span id="state"></span></h2>
+        <div class="rows">
+          <div><span>version · up</span><b id="up">–</b></div>
+          <div><span>database</span><b id="db">–</b></div>
+          <div><span>requests pool</span><b id="requests">–</b></div>
+          <div><span>background pool</span><b id="work">–</b></div>
+          <div><span>memory</span><b id="memory">–</b></div>
+          <div><span>host load</span><b id="load">–</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Alert messages a day, UTC</h2>
+      <table class="days">
+        <thead><tr><th>day</th><th>Telegram sent</th><th>Discord sent · refused</th><th>Web push sent · refused · expired</th></tr></thead>
+        <tbody id="nd-rows"><tr><td colspan="4" class="zero">–</td></tr></tbody>
+      </table>
+      <p class="note">The last week, the newest day first. Telegram counts what was sent alone.</p>
+    </div>
+    <div class="card">
+      <h2>Announcement <span id="an-state"></span></h2>
+      <form id="an-form" class="an-form">
+        <input id="an-title" maxlength="80" placeholder="Title, 80 characters at most" required autocomplete="off">
+        <textarea id="an-body" maxlength="400" rows="3" placeholder="Text, optional: 400 characters at most"></textarea>
+        <div class="bar">
+          <select id="an-place" aria-label="Where"><option value="bar">Bar atop the app</option><option value="centre">Banner in the centre</option></select>
+          <input id="an-image" placeholder="Picture for the banner: /announce/….webp or https://, optional" autocomplete="off" spellcheck="false">
+          <select id="an-days" aria-label="How long"><option value="0">Until taken down</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">1 week</option><option value="14">2 weeks</option><option value="30">1 month</option><option value="92">3 months</option></select>
+        </div>
+        <div class="bar">
+          <input id="an-link" placeholder="https:// link, optional" autocomplete="off" spellcheck="false">
+          <select id="an-tone" aria-label="Tone"><option value="info">Info</option><option value="warn">Warning</option></select>
+          <button type="button" id="an-down">Take down</button>
+          <button type="submit" class="go">Publish</button>
+        </div>
+      </form>
+      <p class="note" id="an-note">A bar shows atop tradoor until a reader closes it. A banner shows in the centre: once to a signed-in reader, and on every visit to one signed out, until it ends or is taken down. A new one shows again to all.</p>
+    </div>
+    </div>
+    <div class="tab" id="tab-scripts" hidden>
+    <div class="card scripts">
+      <h2><svg class="ice" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L12 22M3.3 7L20.7 17M3.3 17L20.7 7M12 6.4L10 4.2M12 6.4L14 4.2M7.2 9.2L4.2 9.8M7.2 9.2L6.2 6.3M7.2 14.8L6.2 17.7M7.2 14.8L4.2 14.2M12 17.6L14 19.8M12 17.6L10 19.8M16.8 14.8L19.8 14.2M16.8 14.8L17.8 17.7M16.8 9.2L17.8 6.3M16.8 9.2L19.8 9.8"/></svg>Frost Script</h2>
+      <div class="rows">
+        <div><span>scripts</span><b id="fx-total">–</b></div>
+        <div><span>authors</span><b id="fx-authors">–</b></div>
+        <div><span>new today</span><b id="fx-new">–</b></div>
+        <div><span>public</span><b id="fx-public">–</b></div>
+        <div><span>removed</span><b id="fx-removed">–</b></div>
+      </div>
+    </div>
+    <div class="card scripts">
+      <div class="subtabs" role="tablist">
+        <button type="button" data-kind="private" class="on">Private</button>
+        <button type="button" data-kind="public">Public</button>
+      </div>
+      <h2 id="fx-summary">The scripts</h2>
+      <div class="bar">
+        <button type="button" data-show="all" class="on">All</button>
+        <button type="button" data-show="removed">Removed</button>
+        <button type="button" data-show="flagged" title="A link, a wallet, a handle or a scammer's phrase in what it shows, or many other markets read">Flagged</button>
+        <input id="fx-find" type="search" placeholder="Find by name or author" spellcheck="false" autocomplete="off" aria-label="Find a script">
+        <button type="button" id="fx-refresh">Refresh</button>
+      </div>
+      <div id="fx-list" class="list"></div>
+      <p class="note">Flagged: a link, a wallet, a @handle or a scammer's phrase in its name, description, texts or comments, or more than 12 other markets read from each reader's browser. A flag asks for a read, not a removal.</p>
+      <p class="note">Remove hides a script and runs it for no one: it is kept, its author sees why, and Restore brings it back. Delete is for good.</p>
+    </div>
+    </div>
+    <div class="tab" id="tab-alerts" hidden>
+    <div class="card">
+      <h2>Indicator alerts</h2>
+      <div class="rows">
+        <div><span>on now</span><b id="ra-active">–</b></div>
+        <div><span>people with one on</span><b id="ra-people">–</b></div>
+        <div><span>on the server · in a tab</span><b id="ra-server">–</b></div>
+        <div><span>fired today, UTC · people</span><b id="ra-today">–</b></div>
+        <div><span>made, ever · by</span><b id="ra-ever">–</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Rules most set</h2>
+      <div id="ra-top" class="list"></div>
+    </div>
+    <div class="card scripts">
+      <h2 id="ra-summary">Indicator alerts</h2>
+      <div class="bar">
+        <button type="button" data-ra="all" class="on">All</button>
+        <button type="button" data-ra="on">On</button>
+        <button type="button" data-ra="server">Server</button>
+        <button type="button" data-ra="browser">Browser</button>
+        <input id="ra-find" type="search" placeholder="Find by rule, market or author" spellcheck="false" autocomplete="off" aria-label="Find an indicator alert">
+        <button type="button" id="ra-refresh">Refresh</button>
+      </div>
+      <div id="ra-list" class="list"></div>
+      <p class="note">The newest 300. Server: weighed at each close with no page open (signed in, 15m and up, on the six exchanges the server reads); Browser: only while its owner has tradoor open. Read only.</p>
+    </div>
+    <div class="card scripts">
+      <h2 id="sa-summary">Script alerts</h2>
+      <div class="bar">
+        <input id="sa-find" type="search" placeholder="Find by script, market or author" spellcheck="false" autocomplete="off" aria-label="Find a script alert">
+        <button type="button" id="sa-refresh">Refresh</button>
+      </div>
+      <div id="sa-list" class="list"></div>
+      <p class="note">Alerts on a script's alert(…) calls, the newest 300. Server: weighed at each close with no page open (signed in, 15m and up, on the six exchanges the server reads); Browser: only while its author has tradoor open.</p>
+    </div>
+    </div>
+    <div class="tab" id="tab-messenger" hidden>
+    <div class="card messenger">
+      <h2>tradoor messenger</h2>
+      <details id="ms-fold" class="fold">
+        <summary><span id="ms-summary">The messages</span></summary>
+        <div class="bar">
+          <button type="button" id="ms-brake" aria-pressed="false">Accounts only: off</button>
+          <button type="button" id="ms-refresh">Refresh</button>
+        </div>
+        <div id="ms-list" class="list"></div>
+      </details>
+      <p class="note">The newest 200, the newest first. Taken down, a message leaves every page within seconds; a muted sender is refused by browser and by address.</p>
+    </div>
+    </div>
+    <div class="tab" id="tab-sponsors" hidden>
+    <div class="card">
+      <h2 id="pr-head">New sponsor card</h2>
+      <form id="pr-form" class="an-form">
+        <div class="bar">
+          <input id="pr-sponsor" maxlength="30" placeholder="Sponsor, e.g. BingX" required autocomplete="off">
+          <input id="pr-cta" maxlength="30" placeholder="Button, e.g. Join on BingX (optional)" autocomplete="off">
+        </div>
+        <input id="pr-title" maxlength="120" placeholder="Title, 120 characters at most" required autocomplete="off">
+        <textarea id="pr-body" maxlength="1200" rows="7" placeholder="Caption: paste it as it is, lines and emoji kept. 1200 characters at most."></textarea>
+        <input id="pr-link" placeholder="https:// referral link" required autocomplete="off" spellcheck="false">
+        <div class="bar">
+          <label>Starts <input id="pr-starts" type="datetime-local"></label>
+          <label>Ends <input id="pr-ends" type="datetime-local"></label>
+        </div>
+        <div class="bar">
+          <input id="pr-hide" placeholder="Hide in countries, optional: US, GB, CA" autocomplete="off" spellcheck="false">
+          <label>Close after <input id="pr-wait" type="number" min="0" max="60" step="1" value="5" required> s</label>
+          <label><input id="pr-on" type="checkbox" checked> On</label>
+        </div>
+        <div class="bar">
+          <label>Picture <input id="pr-file" type="file" accept="image/webp,image/png,image/jpeg,image/avif"></label>
+          <img id="pr-preview" alt="" hidden>
+        </div>
+        <div class="bar">
+          <button type="button" id="pr-cancel" hidden>Cancel</button>
+          <button type="submit" class="go" id="pr-save">Add card</button>
+        </div>
+      </form>
+      <p class="note" id="pr-note">Shown one at a time in a corner of the app, in the order listed below, #1 first: first a few minutes into a visit, then two hours after it is closed. A tall poster shows its top only, so the QR code at its foot is cut off. A picture is webp, png, jpeg or avif, a megabyte at most.</p>
+    </div>
+    <div class="card">
+      <h2 id="pr-summary">Sponsor cards</h2>
+      <div id="pr-list" class="list"></div>
+      <p class="note">Views count each time a card is shown; clicks, each time its button is used. Written once a minute.</p>
+    </div>
+    </div>
+    <div class="tab" id="tab-trading" hidden>
+    <div class="card">
+      <h2>Order system <span id="tc-state"></span></h2>
+      <div class="tc-range" role="group" aria-label="Days counted, UTC">
+        <button type="button" data-days="1">Today</button><button type="button" data-days="7">7 d</button><button type="button" data-days="30" class="on">30 d</button><button type="button" data-days="0">All</button>
+        <label>from <input type="date" id="tc-from"></label>
+        <label>to <input type="date" id="tc-to"></label>
+        <span class="tc-span" id="tc-span"></span>
+      </div>
+      <div class="tc-split">
+        <div class="tc-side real">
+          <h3><span class="tag real">Real money</span></h3>
+          <div class="tc-stats">
+            <div><span>Accounts</span><b id="tc-r-accounts">–</b><small id="tc-r-accounts-sub"></small></div>
+            <div><span>Fills</span><b id="tc-r-fills">–</b><small id="tc-r-fills-sub"></small></div>
+            <div><span>Volume</span><b id="tc-r-volume">–</b><small id="tc-r-volume-sub"></small></div>
+            <div><span>Fees paid</span><b id="tc-r-fees">–</b><small id="tc-r-fees-sub"></small></div>
+          </div>
+        </div>
+        <div class="tc-side test">
+          <h3><span class="tag test">Test money</span></h3>
+          <div class="tc-stats">
+            <div><span>Accounts</span><b id="tc-t-accounts">–</b><small id="tc-t-accounts-sub"></small></div>
+            <div><span>Fills</span><b id="tc-t-fills">–</b><small id="tc-t-fills-sub"></small></div>
+            <div><span>Volume</span><b id="tc-t-volume">–</b><small id="tc-t-volume-sub"></small></div>
+            <div><span>Fees paid</span><b id="tc-t-fees">–</b><small id="tc-t-fees-sub"></small></div>
+          </div>
+        </div>
+      </div>
+      <p class="note" id="tc-users"></p>
+    </div>
+    <div class="card">
+      <h2>By exchange</h2>
+      <table class="days tc-table">
+        <thead><tr><th>exchange</th><th>accounts</th><th>active</th><th>fills</th><th>volume</th><th>fees</th><th>taker</th><th>first fill</th></tr></thead>
+        <tbody id="tc-rows"><tr><td colspan="8" class="zero">–</td></tr></tbody>
+      </table>
+      <p class="note">Active, fills, volume, fees and taker: in the days chosen above. Active: placed an order through tradoor in those days. Taker: the share of fills that took the book's price (the rest waited on it, as a maker).</p>
+    </div>
+    <div class="card">
+      <h2>Volume a day, UTC</h2>
+      <table class="days tc-table">
+        <thead><tr><th>day</th><th class="left">exchange</th><th>fills</th><th>volume</th><th class="tc-barh"></th></tr></thead>
+        <tbody id="tc-days"><tr><td colspan="5" class="zero">–</td></tr></tbody>
+      </table>
+      <p class="note">Only orders tradoor placed are counted (its mark is in each order's id); other trades on the same account are not. Volume is price × size in US dollars. An account is kept as a hash, never its address or key.</p>
+    </div>
+    </div>
+  </section>
+</main>
+<script src="/online.js"></script>
+</body>
+</html>

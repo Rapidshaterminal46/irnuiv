@@ -1,0 +1,14 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+target
+data
+.git
+.env
+.env.*
+!.env.example
+web/node_modules
+web/dist
+web/src/wasm/pkg
+web/src/wasm/trade
+web/src/wasm/lighter
+*.log
+docs/screenshots
